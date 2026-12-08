@@ -59,21 +59,20 @@ resource "trestap_function_limits" "pixel_auth" {
 #
 # `echo = "all"`: a pixel one guest sends reaches every other guest (and the
 # replay from `earliest` includes pixels sent over this transport).
-# Limits: one guest sends at most 1 pixel/s (burst 3); all guests together
-# 50/s (burst 100); at most 4 open connections per client address, 1000 in all.
+# Limits (var.ws_limits): by default one guest sends at most 1 pixel/s
+# (burst 3); all guests together 50/s (burst 100); at most 4 open
+# connections per client address, 1000 in all. scripts/loadtest.sh raises
+# them for a test and a normal deploy puts them back.
 resource "trestap_extension" "websocket" {
   tenant  = var.tenant_id
   listing = "websocket"
-  settings = jsonencode({
-    authenticator                  = trestap_extension.pixel_auth.installation_id
-    echo                           = "all"
-    send_rate_per_sec              = 1
-    send_burst                     = 3
-    installation_send_rate_per_sec = 50
-    installation_send_burst        = 100
-    max_connections_per_address    = 4
-    max_connections                = 1000
-  })
+  settings = jsonencode(merge(
+    {
+      authenticator = trestap_extension.pixel_auth.installation_id
+      echo          = "all"
+    },
+    var.ws_limits,
+  ))
 
   depends_on = [trestap_schema.pixel_event_placed]
 }

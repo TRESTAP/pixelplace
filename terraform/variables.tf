@@ -38,3 +38,22 @@ variable "trestap_cli" {
   description = "The trestap CLI used to publish the extension."
   default     = "trestap"
 }
+
+variable "ws_limits" {
+  type        = map(number)
+  description = "Send and connection limits of the websocket installation (docs/websocket-protocol.md). The defaults are for real visitors; scripts/loadtest.sh overrides them for a test."
+  default = {
+    send_rate_per_sec              = 1
+    send_burst                     = 3
+    installation_send_rate_per_sec = 50
+    installation_send_burst        = 100
+    max_connections_per_address    = 4
+    max_connections                = 1000
+  }
+}
+
+variable "emit_rate_per_sec" {
+  type        = number
+  description = "Tenant emit rate override (trestap_limits). null: no override, the tier's or site default (1000/s) applies."
+  default     = null
+}
