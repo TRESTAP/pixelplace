@@ -1,4 +1,4 @@
-// Pixel Place: a shared 128x128 canvas on Trestap.
+// Pixel Place: a shared 1280x1280 canvas on Trestap.
 //
 // Each placed pixel is a `tenant:pixel_event.placed` event, sent over the
 // tenant's WebSocket transport and stored in the event log. On connect the page
@@ -12,7 +12,12 @@
 (() => {
   "use strict";
 
-  const SIZE = 128;
+  const SIZE = 1280;
+  // Below this zoom one click cannot hit one pixel: a click zooms in instead.
+  const PLACE_SCALE = 4;
+  const CLICK_ZOOM = 8;
+  const MIN_ZOOM = 0.1;
+  const MAX_ZOOM = 64;
   const EVENT_TYPE = "tenant:pixel_event.placed";
   const COOLDOWN_MS = 3000;
   const PALETTE = [
@@ -118,7 +123,8 @@
   const view = { scale: 4, x: 0, y: 0 };
   function fit() {
     const r = stage.getBoundingClientRect();
-    view.scale = Math.max(1, Math.floor(Math.min(r.width, r.height) * 0.9 / SIZE));
+    const s = Math.min(r.width, r.height) * 0.95 / SIZE;
+    view.scale = s >= 1 ? Math.floor(s) : s;
     view.x = Math.round((r.width - SIZE * view.scale) / 2);
     view.y = Math.round((r.height - SIZE * view.scale) / 2);
     render();
@@ -138,7 +144,7 @@
       coordsEl.textContent = "–, –";
       return;
     }
-    cursor.hidden = false;
+    cursor.hidden = view.scale < PLACE_SCALE;
     cursor.style.setProperty("width", `${view.scale}px`);
     cursor.style.setProperty("height", `${view.scale}px`);
     cursor.style.setProperty("transform",
@@ -146,19 +152,22 @@
     coordsEl.textContent = `${cell.x}, ${cell.y}`;
   }
 
-  stage.addEventListener("wheel", (e) => {
-    e.preventDefault();
+  function zoomAt(clientX, clientY, next) {
     const r = stage.getBoundingClientRect();
-    const mx = e.clientX - r.left, my = e.clientY - r.top;
-    const next = Math.min(64, Math.max(1, view.scale * (e.deltaY < 0 ? 1.25 : 0.8)));
+    const mx = clientX - r.left, my = clientY - r.top;
+    next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next));
     const k = next / view.scale;
     view.x = mx - (mx - view.x) * k;
     view.y = my - (my - view.y) * k;
     view.scale = next;
     render();
-    showCursor(cellAt(e.clientX, e.clientY));
-  }, { passive: false });
+    showCursor(cellAt(clientX, clientY));
+  }
 
+  stage.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    zoomAt(e.clientX, e.clientY, view.scale * (e.deltaY < 0 ? 1.25 : 0.8));
+  }, { passive: false });
   let drag = null;
   stage.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
@@ -185,6 +194,10 @@
     drag = null;
     stage.classList.remove("dragging");
     if (d !== null && !d.moved) {
+      if (view.scale < PLACE_SCALE) {
+        zoomAt(e.clientX, e.clientY, CLICK_ZOOM);
+        return;
+      }
       const cell = cellAt(e.clientX, e.clientY);
       if (cell !== null) place(cell.x, cell.y);
     }

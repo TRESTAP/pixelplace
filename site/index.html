@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pixel Place</title>
-  <meta name="description" content="A shared 128×128 canvas. Place one pixel at a time, live with everyone else.">
+  <meta name="description" content="A shared 1280×1280 canvas. Place one pixel at a time, live with everyone else.">
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
 </head>
@@ -15,7 +15,7 @@
   </header>
 
   <main class="stage" id="stage">
-    <canvas id="board" class="board" width="128" height="128" aria-label="Shared pixel canvas"></canvas>
+    <canvas id="board" class="board" width="1280" height="1280" aria-label="Shared pixel canvas"></canvas>
     <div class="cursor" id="cursor" hidden></div>
   </main>
 
@@ -28,7 +28,7 @@
         <input id="name" type="text" maxlength="32" autocomplete="nickname" spellcheck="false">
       </label>
     </div>
-    <p class="hint">Click to place · drag to pan · scroll to zoom · pixels are public</p>
+    <p class="hint">Click to zoom in, then click to place · drag to pan · scroll to zoom · pixels are public</p>
   </footer>
   <noscript><p class="noscript">Pixel Place needs JavaScript.</p></noscript>
 </body>

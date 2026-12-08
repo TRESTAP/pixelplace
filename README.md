@@ -1,6 +1,6 @@
 # Pixel Place
 
-A shared 128×128 pixel canvas on [Trestap](https://trestap.com): https://pixelplace.tenant-events.com/
+A shared 1280×1280 pixel canvas on [Trestap](https://trestap.com): https://pixelplace.tenant-events.com/
 
 Every placed pixel is a `tenant:pixel_event.placed` event. The page sends it over the tenant's WebSocket transport. On connect it subscribes from the earliest stored event, so replaying the log rebuilds the canvas, then keeps receiving new pixels live.
 
