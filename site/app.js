@@ -366,9 +366,11 @@
       }
     }
 
-    async subscribe(eventTypes, start, handler, onObjects) {
+    async subscribe(eventTypes, start, handler, onObjects, filter) {
       this.fallback = handler;
-      const r = await this.request({ type: "subscribe", event_types: eventTypes, start }, onObjects);
+      const body = { type: "subscribe", event_types: eventTypes, start };
+      if (filter !== undefined) body.filter = filter;
+      const r = await this.request(body, onObjects);
       if (r.sub !== undefined) this.subs.set(String(r.sub), handler);
     }
 
@@ -422,6 +424,7 @@
   // 535c9aff). Off until the card is deployed (TILE_START). A server that
   // refuses the start gets a fresh connection replaying the whole log: a
   // connection whose subscribe was refused may not answer the next one.
+  const REAL_PIXELS = { all: [{ field: "subject", op: "exists" }] };
   const TILE_START = false;
   let objectsStart = TILE_START;
   async function subscribeCanvas() {
@@ -440,7 +443,10 @@
         throw Object.assign(new Error("retrying"), { code: "retrying" });
       }
     }
-    await transport.subscribe([EVENT_TYPE], "earliest", applyEvent);
+    // Only pixels with a tile subject: every real visitor's pixel has one
+    // (scripts/backfill.mjs re-sent the older ones), the load test's bot
+    // pixels have none. The server skips those, so they are never sent.
+    await transport.subscribe([EVENT_TYPE], "earliest", applyEvent, undefined, REAL_PIXELS);
   }
 
   // ---------- boot ----------
