@@ -5,24 +5,30 @@
 # No API secret is ever in the site.
 
 locals {
-  auth_dir = abspath("${path.module}/../extensions/pixel_auth")
-  # name and version of the manifest: the installation follows a new version.
-  auth_manifest = {
-    name    = regex("(?m)^name = \"([^\"]+)\"", file("${local.auth_dir}/trestap-extension.toml"))[0]
-    version = regex("(?m)^version = \"([^\"]+)\"", file("${local.auth_dir}/trestap-extension.toml"))[0]
+  extension_root = abspath("${path.module}/../extensions")
+  # The tenant-private extensions, by directory under extensions/.
+  extensions = toset(["pixel_auth", "tile_init", "tile_painter"])
+  # name and version of each manifest: an installation follows a new version.
+  manifests = {
+    for k in local.extensions : k => {
+      name    = regex("(?m)^name = \"([^\"]+)\"", file("${local.extension_root}/${k}/trestap-extension.toml"))[0]
+      version = regex("(?m)^version = \"([^\"]+)\"", file("${local.extension_root}/${k}/trestap-extension.toml"))[0]
+    }
   }
 }
 
-# --- the authenticator (tenant-private extension) ---------------------------
+# --- tenant-private extensions ----------------------------------------------
 #
 # Registered (signed, no review) with the CLI: signing stays outside the
 # provider, so `trestap extension publish` runs as a local command (token from
-# TRESTAP_TOKEN). It runs again only when the manifest changes (a new
+# TRESTAP_TOKEN). It runs again only when a manifest changes (a new
 # `version`); registered versions never change.
-resource "terraform_data" "auth_package" {
+resource "terraform_data" "package" {
+  for_each = local.extensions
+
   triggers_replace = [
     var.tenant_id,
-    filesha256("${local.auth_dir}/trestap-extension.toml"),
+    filesha256("${local.extension_root}/${each.key}/trestap-extension.toml"),
   ]
 
   provisioner "local-exec" {
@@ -30,20 +36,27 @@ resource "terraform_data" "auth_package" {
       [
         var.trestap_cli, "--server", "'${var.trestap_server}'", "--tenant", var.tenant_id,
         "extension", "publish", "--yes",
-        "--path", "'${local.auth_dir}'",
+        "--path", "'${local.extension_root}/${each.key}'",
         "--key", "'${var.signing_key}'",
       ],
-      var.auth_artifact != "" ? ["--artifact", "'${var.auth_artifact}'"] : [],
+      lookup(var.artifacts, each.key, "") != "" ? ["--artifact", "'${var.artifacts[each.key]}'"] : [],
     ))
   }
+
+  depends_on = [trestap_schema.pixel_event_placed, trestap_schema.pixel_tile]
+}
+
+moved {
+  from = terraform_data.auth_package
+  to   = terraform_data.package["pixel_auth"]
 }
 
 # The connect hook: no settings, no data, no hosts, so no grants.
 resource "trestap_extension" "pixel_auth" {
   tenant     = var.tenant_id
-  listing    = local.auth_manifest.name
-  version    = local.auth_manifest.version
-  depends_on = [terraform_data.auth_package]
+  listing    = local.manifests.pixel_auth.name
+  version    = local.manifests.pixel_auth.version
+  depends_on = [terraform_data.package["pixel_auth"]]
 }
 
 # It runs on every guest connect, before the guest is known; its cap matches

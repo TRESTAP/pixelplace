@@ -1,0 +1,19 @@
+# Pixel Place, flow `paint` stage 1: makes sure the tile a pixel lands on
+# exists. Answers a patch setting the tile's `tile` field on the object the
+# event's subject names; in a flow that creates the object when none is
+# stored (later stages' transformers only patch existing objects).
+#
+# A new version needs a new `version` here (and in Cargo.toml).
+name = "tenant:tile_init"
+version = "1.0.0"
+kinds = ["processor"]
+runtime = "wasm"
+subscribes = ["tenant:pixel_event.placed"]
+
+[[reads]]
+schema = "tenant:pixel_event.placed"
+fields = ["x", "y"]
+
+[[writes]]
+schema = "tenant:pixel_tile"
+fields = ["tile"]

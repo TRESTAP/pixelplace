@@ -1,0 +1,22 @@
+# Pixel Place, flow `paint` stage 2: writes the pixel into its tile. A
+# transformer gets the tile object as stored (after tile_init created it)
+# plus the pixel event, and answers the tile's whole `pixels` map with the
+# pixel set: a patch replaces a map field, it does not merge keys.
+#
+# A new version needs a new `version` here (and in Cargo.toml).
+name = "tenant:tile_painter"
+version = "1.0.0"
+kinds = ["transformer"]
+runtime = "wasm"
+
+[[reads]]
+schema = "tenant:pixel_event.placed"
+fields = ["x", "y", "color"]
+
+[[reads]]
+schema = "tenant:pixel_tile"
+fields = ["tile", "pixels"]
+
+[[writes]]
+schema = "tenant:pixel_tile"
+fields = ["pixels"]

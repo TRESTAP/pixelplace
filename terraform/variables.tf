@@ -27,10 +27,10 @@ variable "signing_key" {
   default     = ""
 }
 
-variable "auth_artifact" {
-  type        = string
-  description = "Prebuilt WASM component of tenant:pixel_auth (cargo build --release --target wasm32-wasip2); empty: `trestap extension publish` builds it."
-  default     = ""
+variable "artifacts" {
+  type        = map(string)
+  description = "Prebuilt WASM components by extension directory (pixel_auth, tile_init, tile_painter; cargo build --release --target wasm32-wasip2). One left out is built by `trestap extension publish`."
+  default     = {}
 }
 
 variable "trestap_cli" {

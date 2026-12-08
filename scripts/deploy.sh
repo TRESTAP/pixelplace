@@ -28,9 +28,14 @@ fi
 export TF_VAR_signing_key="$KEY"
 export TF_VAR_trestap_cli="$(command -v trestap)"
 
-# The authenticator component.
-(cd "$ROOT/extensions/pixel_auth" && cargo build --release --target wasm32-wasip2)
-export TF_VAR_auth_artifact="$ROOT/extensions/pixel_auth/target/wasm32-wasip2/release/pixelplace_auth.wasm"
+# The extensions' components (the auth crate's library is pixelplace_auth).
+ARTS=()
+for ext in pixel_auth tile_init tile_painter; do
+  (cd "$ROOT/extensions/$ext" && cargo build --release --target wasm32-wasip2)
+  lib="pixelplace_${ext#pixel_}"
+  ARTS+=("\"$ext\" = \"$ROOT/extensions/$ext/target/wasm32-wasip2/release/$lib.wasm\"")
+done
+export TF_VAR_artifacts="{$(IFS=,; echo "${ARTS[*]}")}"
 
 TF=(terraform -chdir="$ROOT/terraform")
 APPROVE=()
@@ -42,7 +47,10 @@ APPROVE=()
   -target=trestap_grant.websocket_read_pixel_placed \
   -target=trestap_grant.websocket_emit_pixel_placed \
   -target=trestap_function_limits.pixel_auth \
-  -target=trestap_retention.pixel_event_placed
+  -target=trestap_retention.pixel_event_placed \
+  -target=trestap_flow.paint \
+  -target=terraform_data.package \
+  -target=terraform_data.auth_package
 
 # Step 2: point the page at the installation.
 ID="$("${TF[@]}" output -raw websocket_installation_id)"

@@ -19,6 +19,11 @@
   const MIN_ZOOM = 0.1;
   const MAX_ZOOM = 64;
   const EVENT_TYPE = "tenant:pixel_event.placed";
+  // The canvas state: 10 x 10 tile objects of 128 x 128 (flow `paint`).
+  const TILE = 128;
+  const TILE_TYPE = "tenant:pixel_tile";
+  // UUIDv5 namespace of tile object IDs (extensions/pixel_common).
+  const TILE_NAMESPACE = "2f0c6f6e-3c1b-4f4e-9d7a-6b5e2a1c8d90";
   const COOLDOWN_MS = 3000;
   const PALETTE = [
     "#ffffff", "#e4e4e4", "#888888", "#222222",
@@ -96,6 +101,44 @@
     if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= SIZE || y >= SIZE) return;
     if (typeof p.color !== "string" || !HEX_COLOR.test(p.color)) return;
     paint(x, y, p.color);
+  }
+
+  // ---------- tiles ----------
+  const tileName = (x, y) => `t-${Math.floor(x / TILE)}-${Math.floor(y / TILE)}`;
+
+  // UUIDv5 (RFC 9562) of `name` in TILE_NAMESPACE: a tile's object ID.
+  async function uuidv5(name) {
+    const ns = Uint8Array.from(TILE_NAMESPACE.replace(/-/g, "").match(/../g), (h) => parseInt(h, 16));
+    const data = new Uint8Array([...ns, ...new TextEncoder().encode(name)]);
+    const b = new Uint8Array(await crypto.subtle.digest("SHA-1", data)).slice(0, 16);
+    b[6] = (b[6] & 0x0f) | 0x50;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    const h = hex(b);
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  }
+
+  const tileIds = new Map();
+  async function loadTileIds() {
+    for (let ty = 0; ty < SIZE / TILE; ty++) {
+      for (let tx = 0; tx < SIZE / TILE; tx++) {
+        const name = `t-${tx}-${ty}`;
+        tileIds.set(name, await uuidv5(name));
+      }
+    }
+  }
+
+  // Paint a tile object's snapshot: `pixels` maps the index within the
+  // tile (y*128+x) to a palette index.
+  function applyTile(obj) {
+    const v = obj?.value;
+    const m = /^t-(\d+)-(\d+)$/.exec(String(v?.tile ?? ""));
+    if (m === null || v.pixels === null || typeof v.pixels !== "object") return;
+    const ox = Number(m[1]) * TILE, oy = Number(m[2]) * TILE;
+    for (const [k, c] of Object.entries(v.pixels)) {
+      const i = Number(k), color = PALETTE[Number(c)];
+      if (!Number.isInteger(i) || i < 0 || i >= TILE * TILE || color === undefined) continue;
+      paint(ox + (i % TILE), oy + Math.floor(i / TILE), color);
+    }
   }
 
   // ---------- palette ----------
@@ -234,6 +277,7 @@
       this.nextId = 1;
       this.pending = new Map();
       this.subs = new Map(); // sub id -> handler
+      this.fallback = null; // events of a sub not (yet) known
       this.attempts = 0;
       this.onopen = () => {};
       this.onclose = () => {};
@@ -272,15 +316,18 @@
       };
     }
 
-    request(body) {
+    // `onObjects`: a subscribe that starts from objects gets `objects`
+    // pages under its request ID before its reply.
+    request(body, onObjects) {
       return new Promise((resolve, reject) => {
         if (!this.ready) { reject(Object.assign(new Error("not connected"), { code: "closed" })); return; }
         const id = this.nextId++;
-        const timer = setTimeout(() => {
+        const arm = () => setTimeout(() => {
           this.pending.delete(id);
           reject(Object.assign(new Error("no reply in time"), { code: "timeout" }));
         }, 15000);
-        this.pending.set(id, { resolve, reject, timer });
+        const p = { resolve, reject, timer: arm(), onObjects, arm };
+        this.pending.set(id, p);
         this.ws.send(JSON.stringify({ ...body, id }));
       });
     }
@@ -288,6 +335,14 @@
     route(msg) {
       if (typeof msg.id === "number" && this.pending.has(msg.id)) {
         const p = this.pending.get(msg.id);
+        if (msg.type === "objects" && p.onObjects) {
+          try { p.onObjects(msg.objects ?? []); } catch { /* a bad tile never blocks the rest */ }
+          clearTimeout(p.timer);
+          if (msg.done !== true) { p.timer = p.arm(); return; }
+          this.pending.delete(msg.id);
+          p.resolve(msg);
+          return;
+        }
         this.pending.delete(msg.id);
         clearTimeout(p.timer);
         if (msg.type === "error") {
@@ -301,7 +356,7 @@
         return;
       }
       if (msg.type === "events") {
-        const handler = this.subs.get(String(msg.sub));
+        const handler = this.subs.get(String(msg.sub)) ?? this.fallback;
         const seqs = [];
         for (const d of msg.events ?? []) {
           try { handler?.(d.event); } catch { /* a bad event never blocks the stream */ }
@@ -311,9 +366,10 @@
       }
     }
 
-    async subscribe(eventTypes, start, handler) {
-      const r = await this.request({ type: "subscribe", event_types: eventTypes, start });
-      this.subs.set(String(r.sub), handler);
+    async subscribe(eventTypes, start, handler, onObjects) {
+      this.fallback = handler;
+      const r = await this.request({ type: "subscribe", event_types: eventTypes, start }, onObjects);
+      if (r.sub !== undefined) this.subs.set(String(r.sub), handler);
     }
 
     async send(event) {
@@ -342,7 +398,8 @@
     try {
       await transport.send({
         type: EVENT_TYPE,
-        partition_key: "canvas",
+        partition_key: tileName(x, y),
+        subject: tileIds.get(tileName(x, y)),
         payload: author === undefined ? { x, y, color } : { x, y, color, author },
       });
     } catch (err) {
@@ -357,6 +414,33 @@
         setStatus(`Pixel not placed (${code || "error"}).`, "error");
       }
     }
+  }
+
+  // ---------- loading the canvas ----------
+  // Preferred: the tile objects first (the current state), then only the
+  // pixels newer than each tile (`start: {objects}`, platform card
+  // 535c9aff). Off until the card is deployed (TILE_START). A server that
+  // refuses the start gets a fresh connection replaying the whole log: a
+  // connection whose subscribe was refused may not answer the next one.
+  const TILE_START = false;
+  let objectsStart = TILE_START;
+  async function subscribeCanvas() {
+    if (objectsStart) {
+      try {
+        let tiles = 0;
+        await transport.subscribe([EVENT_TYPE], { objects: TILE_TYPE }, applyEvent, (objs) => {
+          for (const o of objs) { applyTile(o); tiles++; }
+          setStatus(`Loading canvas… ${tiles} tiles`);
+        });
+        return;
+      } catch (err) {
+        if (err?.code === "closed" || err?.code === "timeout") throw err;
+        objectsStart = false; // not supported here: replay the log instead
+        transport.ws?.close(4000, "retry without the objects start");
+        throw Object.assign(new Error("retrying"), { code: "retrying" });
+      }
+    }
+    await transport.subscribe([EVENT_TYPE], "earliest", applyEvent);
   }
 
   // ---------- boot ----------
@@ -380,11 +464,12 @@
     url.searchParams.set("installation", cfg.installation);
     url.searchParams.set("encoding", "json");
 
+    await loadTileIds();
     transport = new Transport(url.toString(), guestToken());
     transport.onopen = async () => {
       setStatus("Loading canvas…");
       try {
-        await transport.subscribe([EVENT_TYPE], "earliest", applyEvent);
+        await subscribeCanvas();
         live = true;
         setStatus("Live. Pixels are public.", "ok");
       } catch (err) {

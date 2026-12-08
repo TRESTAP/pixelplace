@@ -1,0 +1,11 @@
+[package]
+name = "pixelplace-common"
+description = "Pixel Place: tiles, palette and tile object IDs shared by the tile extensions."
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+uuid = { version = "1", default-features = false, features = ["v5"] }
+
+[workspace]

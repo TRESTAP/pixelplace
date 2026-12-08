@@ -1,0 +1,3 @@
+/// Something happened on the Pixel Place canvas.
+event tenant:pixel_event {
+}
