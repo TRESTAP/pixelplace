@@ -1,0 +1,28 @@
+[package]
+name = "pixelplace-auth"
+description = "Pixel Place: `tenant:pixel_auth`, the authenticator letting anonymous guests in with `guest.<hex>` tokens."
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+# cdylib: the WASM component (`trestap extension publish` builds it for
+# wasm32-wasip2); rlib: the tests.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde_json = "1"
+sha2 = "0.10"
+# The Trestap SDK, from a checkout of the Trestap source next to this repo
+# (../data-stream). `authenticator`: the component exports the connect hook.
+trestap = { path = "../../../data-stream/crates/trestap", default-features = false, features = ["authenticator"] }
+
+[package.metadata.trestap]
+# The connect hook reads no schemas.
+schemas = []
+
+# A project of its own.
+[workspace]
+
+[profile.release]
+opt-level = "s"

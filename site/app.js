@@ -1,0 +1,391 @@
+// Pixel Place: a shared 128x128 canvas on Trestap.
+//
+// Each placed pixel is a `tenant:pixel_event.placed` event, sent over the
+// tenant's WebSocket transport and stored in the event log. On connect the page
+// subscribes from the earliest stored event, so replaying the log rebuilds the
+// canvas, and then keeps receiving new placements live.
+//
+// Auth: like the trestap.com live chat, the browser makes a random guest token
+// (`guest.<64 hex>`, kept in localStorage) and the WebSocket installation's
+// authenticator extension (tenant:pixel_auth) accepts it. No API secret is in
+// this site. The Content-Security-Policy allows no inline script, so this is a file.
+(() => {
+  "use strict";
+
+  const SIZE = 128;
+  const EVENT_TYPE = "tenant:pixel_event.placed";
+  const COOLDOWN_MS = 3000;
+  const PALETTE = [
+    "#ffffff", "#e4e4e4", "#888888", "#222222",
+    "#ffa7d1", "#e50000", "#e59500", "#a06a42",
+    "#e5d900", "#94e044", "#02be01", "#00d3dd",
+    "#0083c7", "#0000ea", "#cf6ee4", "#820080",
+  ];
+  const BACKGROUND = "#ffffff";
+  const TOKEN_KEY = "pixelplace.token";
+  const NAME_KEY = "pixelplace.name";
+  const COLOR_KEY = "pixelplace.color";
+  const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  // ---------- DOM ----------
+  const $ = (id) => document.getElementById(id);
+  const stage = $("stage");
+  const board = $("board");
+  const cursor = $("cursor");
+  const statusEl = $("status");
+  const coordsEl = $("coords");
+  const cooldownEl = $("cooldown");
+  const paletteEl = $("palette");
+  const nameInput = $("name");
+
+  const store = (() => { try { return window.localStorage; } catch { return null; } })();
+  const load = (k) => { try { return store?.getItem(k) ?? null; } catch { return null; } };
+  const save = (k, v) => { try { store?.setItem(k, v); } catch { /* private mode */ } };
+
+  function setStatus(text, tone = "info") {
+    statusEl.textContent = text;
+    statusEl.dataset.tone = tone;
+  }
+
+  // ---------- identity ----------
+  function hex(bytes) { return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(""); }
+  function guestToken() {
+    const t = load(TOKEN_KEY);
+    if (t !== null && /^guest\.[0-9a-f]{64}$/.test(t)) return t;
+    const fresh = `guest.${hex(crypto.getRandomValues(new Uint8Array(32)))}`;
+    save(TOKEN_KEY, fresh);
+    return fresh;
+  }
+  function cleanName(s) {
+    const t = String(s).replace(/\p{Cc}/gu, " ").replace(/\s+/g, " ").trim();
+    return Array.from(t).slice(0, 32).join("");
+  }
+  nameInput.value = cleanName(load(NAME_KEY) ?? "") ||
+    `guest-${String(crypto.getRandomValues(new Uint16Array(1))[0] % 10000).padStart(4, "0")}`;
+  nameInput.addEventListener("change", () => {
+    nameInput.value = cleanName(nameInput.value) || nameInput.value;
+    save(NAME_KEY, nameInput.value);
+  });
+
+  // ---------- canvas state ----------
+  const ctx = board.getContext("2d", { alpha: false });
+  ctx.fillStyle = BACKGROUND;
+  ctx.fillRect(0, 0, SIZE, SIZE);
+  const seen = new Set(); // event IDs already painted (replays after a reconnect)
+
+  function paint(x, y, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, 1, 1);
+  }
+
+  function applyEvent(ev) {
+    if (ev === null || typeof ev !== "object") return;
+    if (typeof ev.id === "string") {
+      if (seen.has(ev.id)) return;
+      seen.add(ev.id);
+    }
+    const p = ev.payload;
+    if (p === null || typeof p !== "object") return;
+    const x = Number(p.x), y = Number(p.y);
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= SIZE || y >= SIZE) return;
+    if (typeof p.color !== "string" || !HEX_COLOR.test(p.color)) return;
+    paint(x, y, p.color);
+  }
+
+  // ---------- palette ----------
+  let color = PALETTE.includes(load(COLOR_KEY)) ? load(COLOR_KEY) : PALETTE[5];
+  const swatches = PALETTE.map((c) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "swatch";
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-label", c);
+    b.title = c;
+    b.style.setProperty("background", c); // CSSOM, allowed by the CSP (unlike style= attributes)
+    b.addEventListener("click", () => selectColor(c));
+    paletteEl.append(b);
+    return b;
+  });
+  function selectColor(c) {
+    color = c;
+    save(COLOR_KEY, c);
+    swatches.forEach((b, i) => b.setAttribute("aria-checked", String(PALETTE[i] === c)));
+  }
+  selectColor(color);
+
+  // ---------- view: pan and zoom ----------
+  const view = { scale: 4, x: 0, y: 0 };
+  function fit() {
+    const r = stage.getBoundingClientRect();
+    view.scale = Math.max(1, Math.floor(Math.min(r.width, r.height) * 0.9 / SIZE));
+    view.x = Math.round((r.width - SIZE * view.scale) / 2);
+    view.y = Math.round((r.height - SIZE * view.scale) / 2);
+    render();
+  }
+  function render() {
+    board.style.setProperty("transform", `translate(${view.x}px, ${view.y}px) scale(${view.scale})`);
+  }
+  function cellAt(clientX, clientY) {
+    const r = stage.getBoundingClientRect();
+    const x = Math.floor((clientX - r.left - view.x) / view.scale);
+    const y = Math.floor((clientY - r.top - view.y) / view.scale);
+    return x >= 0 && y >= 0 && x < SIZE && y < SIZE ? { x, y } : null;
+  }
+  function showCursor(cell) {
+    if (cell === null) {
+      cursor.hidden = true;
+      coordsEl.textContent = "–, –";
+      return;
+    }
+    cursor.hidden = false;
+    cursor.style.setProperty("width", `${view.scale}px`);
+    cursor.style.setProperty("height", `${view.scale}px`);
+    cursor.style.setProperty("transform",
+      `translate(${view.x + cell.x * view.scale}px, ${view.y + cell.y * view.scale}px)`);
+    coordsEl.textContent = `${cell.x}, ${cell.y}`;
+  }
+
+  stage.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const r = stage.getBoundingClientRect();
+    const mx = e.clientX - r.left, my = e.clientY - r.top;
+    const next = Math.min(64, Math.max(1, view.scale * (e.deltaY < 0 ? 1.25 : 0.8)));
+    const k = next / view.scale;
+    view.x = mx - (mx - view.x) * k;
+    view.y = my - (my - view.y) * k;
+    view.scale = next;
+    render();
+    showCursor(cellAt(e.clientX, e.clientY));
+  }, { passive: false });
+
+  let drag = null;
+  stage.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    stage.setPointerCapture(e.pointerId);
+    drag = { sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y, moved: false };
+  });
+  stage.addEventListener("pointermove", (e) => {
+    if (drag !== null) {
+      const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+      if (!drag.moved && Math.hypot(dx, dy) > 4) {
+        drag.moved = true;
+        stage.classList.add("dragging");
+      }
+      if (drag.moved) {
+        view.x = drag.vx + dx;
+        view.y = drag.vy + dy;
+        render();
+      }
+    }
+    showCursor(cellAt(e.clientX, e.clientY));
+  });
+  stage.addEventListener("pointerup", (e) => {
+    const d = drag;
+    drag = null;
+    stage.classList.remove("dragging");
+    if (d !== null && !d.moved) {
+      const cell = cellAt(e.clientX, e.clientY);
+      if (cell !== null) place(cell.x, cell.y);
+    }
+  });
+  stage.addEventListener("pointerleave", () => { if (drag === null) showCursor(null); });
+  window.addEventListener("resize", fit);
+
+  // ---------- cooldown ----------
+  let readyAt = 0;
+  let cooldownTimer;
+  function tickCooldown() {
+    const left = readyAt - Date.now();
+    if (left <= 0) {
+      cooldownEl.textContent = "";
+      clearInterval(cooldownTimer);
+      cooldownTimer = undefined;
+      return;
+    }
+    cooldownEl.textContent = `wait ${(left / 1000).toFixed(1)} s`;
+  }
+  function startCooldown(ms) {
+    readyAt = Date.now() + ms;
+    tickCooldown();
+    cooldownTimer ??= setInterval(tickCooldown, 100);
+  }
+
+  // ---------- WebSocket transport (protocol trestap.v1, JSON encoding) ----------
+  class Transport {
+    constructor(url, token) {
+      this.url = url;
+      this.token = token;
+      this.ws = undefined;
+      this.ready = false;
+      this.nextId = 1;
+      this.pending = new Map();
+      this.subs = new Map(); // sub id -> handler
+      this.attempts = 0;
+      this.onopen = () => {};
+      this.onclose = () => {};
+    }
+
+    open() {
+      const ws = new WebSocket(this.url, ["trestap.v1", `trestap.bearer.${this.token}`]);
+      this.ws = ws;
+      this.ready = false;
+      ws.onmessage = (m) => {
+        if (typeof m.data !== "string") return; // JSON encoding only
+        let msg;
+        try { msg = JSON.parse(m.data); } catch { return; }
+        if (!this.ready) {
+          if (msg.type !== "hello") { ws.close(); return; }
+          this.ready = true;
+          this.attempts = 0;
+          this.onopen(msg);
+          return;
+        }
+        this.route(msg);
+      };
+      ws.onclose = (e) => {
+        if (this.ws !== ws) return;
+        this.ws = undefined;
+        this.ready = false;
+        this.subs.clear();
+        for (const p of this.pending.values()) {
+          clearTimeout(p.timer);
+          p.reject(Object.assign(new Error("connection closed"), { code: "closed" }));
+        }
+        this.pending.clear();
+        this.onclose(e);
+        const delay = Math.min(30000, 1000 * 2 ** this.attempts++) * (0.5 + Math.random() / 2);
+        setTimeout(() => this.open(), delay);
+      };
+    }
+
+    request(body) {
+      return new Promise((resolve, reject) => {
+        if (!this.ready) { reject(Object.assign(new Error("not connected"), { code: "closed" })); return; }
+        const id = this.nextId++;
+        const timer = setTimeout(() => {
+          this.pending.delete(id);
+          reject(Object.assign(new Error("no reply in time"), { code: "timeout" }));
+        }, 15000);
+        this.pending.set(id, { resolve, reject, timer });
+        this.ws.send(JSON.stringify({ ...body, id }));
+      });
+    }
+
+    route(msg) {
+      if (typeof msg.id === "number" && this.pending.has(msg.id)) {
+        const p = this.pending.get(msg.id);
+        this.pending.delete(msg.id);
+        clearTimeout(p.timer);
+        if (msg.type === "error") {
+          p.reject(Object.assign(new Error(String(msg.message)), {
+            code: String(msg.code),
+            retryAfterMs: typeof msg.retry_after_ms === "number" ? msg.retry_after_ms : undefined,
+          }));
+        } else {
+          p.resolve(msg);
+        }
+        return;
+      }
+      if (msg.type === "events") {
+        const handler = this.subs.get(String(msg.sub));
+        const seqs = [];
+        for (const d of msg.events ?? []) {
+          try { handler?.(d.event); } catch { /* a bad event never blocks the stream */ }
+          seqs.push(Number(d.seq));
+        }
+        if (seqs.length > 0 && this.ready) this.ws.send(JSON.stringify({ type: "ack", seqs }));
+      }
+    }
+
+    async subscribe(eventTypes, start, handler) {
+      const r = await this.request({ type: "subscribe", event_types: eventTypes, start });
+      this.subs.set(String(r.sub), handler);
+    }
+
+    async send(event) {
+      const r = await this.request({
+        type: "send",
+        events: [{ ...event, idempotency_key: crypto.randomUUID() }],
+      });
+      return r.events;
+    }
+  }
+
+  // ---------- placing ----------
+  let transport = null;
+  let live = false;
+
+  async function place(x, y) {
+    if (transport === null || !live) {
+      setStatus("Not connected yet.", "error");
+      return;
+    }
+    if (Date.now() < readyAt) return;
+    const author = cleanName(nameInput.value) || undefined;
+    const previous = ctx.getImageData(x, y, 1, 1).data;
+    paint(x, y, color); // optimistic; the stored event repaints it
+    startCooldown(COOLDOWN_MS);
+    try {
+      await transport.send({
+        type: EVENT_TYPE,
+        partition_key: "canvas",
+        payload: author === undefined ? { x, y, color } : { x, y, color, author },
+      });
+    } catch (err) {
+      ctx.putImageData(new ImageData(previous, 1, 1), x, y);
+      const code = err?.code ?? "";
+      if (code === "rate_limited" || code === "limit_exceeded" || code === "too_many_requests") {
+        startCooldown(Math.min(300000, Math.max(1000, err.retryAfterMs ?? 10000)));
+        setStatus("Slow down: too many pixels.", "error");
+      } else {
+        readyAt = 0;
+        tickCooldown();
+        setStatus(`Pixel not placed (${code || "error"}).`, "error");
+      }
+    }
+  }
+
+  // ---------- boot ----------
+  async function boot() {
+    fit();
+    let site, cfg;
+    try {
+      [site, cfg] = await Promise.all([
+        fetch("/_trestap/site.json", { cache: "no-cache" }).then((r) => r.json()),
+        fetch("config.json", { cache: "no-cache" }).then((r) => r.json()),
+      ]);
+    } catch {
+      setStatus("Pixel Place is unavailable right now.", "error");
+      return;
+    }
+    if (typeof site?.ws_url !== "string" || !UUID.test(String(cfg?.installation ?? ""))) {
+      setStatus("Pixel Place is not configured.", "error");
+      return;
+    }
+    const url = new URL(site.ws_url);
+    url.searchParams.set("installation", cfg.installation);
+    url.searchParams.set("encoding", "json");
+
+    transport = new Transport(url.toString(), guestToken());
+    transport.onopen = async () => {
+      setStatus("Loading canvas…");
+      try {
+        await transport.subscribe([EVENT_TYPE], "earliest", applyEvent);
+        live = true;
+        setStatus("Live. Pixels are public.", "ok");
+      } catch (err) {
+        setStatus(`Could not load the canvas (${err?.code ?? "error"}).`, "error");
+      }
+    };
+    transport.onclose = (e) => {
+      live = false;
+      setStatus(e.code === 4001 || e.code === 4003
+        ? "Access refused. Retrying…"
+        : "Connection lost. Reconnecting…", "error");
+    };
+    transport.open();
+  }
+
+  boot();
+})();

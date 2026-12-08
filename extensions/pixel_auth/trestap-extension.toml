@@ -1,0 +1,13 @@
+# Pixel Place: the WebSocket connect hook. The page makes up a random token
+# `guest.<32 to 128 lowercase hex>` (kept in localStorage) and connects with
+# it; the connection opens as `guest-<first 16 hex of SHA-256(token)>` for an
+# hour. Anything else is refused. No settings, no data access, no hosts; the
+# wall clock for `expires_at`.
+#
+# A new version needs a new `version` here (and in Cargo.toml): Terraform
+# publishes the extension again when this file changes.
+name = "tenant:pixel_auth"
+version = "1.0.0"
+kinds = ["authenticator"]
+runtime = "wasm"
+clock = "wall"

@@ -1,0 +1,4 @@
+trestap_server = "https://trestap.com"
+tenant_id      = "00000000-0000-0000-0000-000000000000"
+site_name      = "pixelplace"
+# retention_days = 30

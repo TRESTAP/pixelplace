@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pixel Place</title>
+  <meta name="description" content="A shared 128×128 canvas. Place one pixel at a time, live with everyone else.">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="bar">
+    <h1 class="title">Pixel Place</h1>
+    <p class="status" id="status" data-tone="info" role="status" aria-live="polite">Connecting…</p>
+  </header>
+
+  <main class="stage" id="stage">
+    <canvas id="board" class="board" width="128" height="128" aria-label="Shared pixel canvas"></canvas>
+    <div class="cursor" id="cursor" hidden></div>
+  </main>
+
+  <footer class="tools">
+    <div class="palette" id="palette" role="radiogroup" aria-label="Colour"></div>
+    <div class="info">
+      <span class="coords" id="coords">–, –</span>
+      <span class="cooldown" id="cooldown"></span>
+      <label class="name">Name
+        <input id="name" type="text" maxlength="32" autocomplete="nickname" spellcheck="false">
+      </label>
+    </div>
+    <p class="hint">Click to place · drag to pan · scroll to zoom · pixels are public</p>
+  </footer>
+  <noscript><p class="noscript">Pixel Place needs JavaScript.</p></noscript>
+</body>
+</html>
