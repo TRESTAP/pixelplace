@@ -104,18 +104,76 @@ stage.addEventListener("wheel", (e) => {
   zoomAt(e.clientX, e.clientY, view.scale * (e.deltaY < 0 ? 1.25 : 0.8));
 }, { passive: false });
 
+// Pointer gestures, mouse and touch alike:
+// - one pointer: drag pans; a tap/click zooms in (below PLACE_SCALE) or places;
+//   on touch, holding still for LONG_PRESS_MS inspects (the right-click);
+// - two pointers (touch): pinch zooms and the midpoint pans.
+const LONG_PRESS_MS = 500;
+const pointers = new Map(); // pointerId -> { x, y }
 let drag = null;
+let pinch = null;
+let longPress;
+
+function startDrag(x, y, e, done = false) {
+  drag = {
+    sx: x, sy: y, vx: view.x, vy: view.y, moved: done, done,
+    alt: e.altKey, touch: e.pointerType === "touch",
+  };
+}
+
+function startPinch() {
+  const [a, b] = [...pointers.values()];
+  pinch = {
+    d0: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+    mid0: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+    s0: view.scale, vx: view.x, vy: view.y,
+  };
+}
+
 stage.addEventListener("pointerdown", (e) => {
   if (e.button !== 2) handlers.dismiss();
   if (e.button !== 0) return;
   stage.setPointerCapture(e.pointerId);
-  drag = { sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y, moved: false, alt: e.altKey };
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  clearTimeout(longPress);
+  if (pointers.size === 1) {
+    startDrag(e.clientX, e.clientY, e);
+    if (drag.touch) {
+      longPress = setTimeout(() => {
+        if (drag === null || drag.moved || drag.done) return;
+        drag.done = true; // the press inspects; lifting the finger does not place
+        const cell = cellAt(drag.sx, drag.sy);
+        if (cell !== null) handlers.inspect(cell, drag.sx, drag.sy);
+      }, LONG_PRESS_MS);
+    }
+  } else if (pointers.size === 2) {
+    if (drag !== null) drag.done = true; // a second finger: no tap
+    startPinch();
+  }
 });
 stage.addEventListener("pointermove", (e) => {
-  if (drag !== null) {
+  const p = pointers.get(e.pointerId);
+  if (p !== undefined) { p.x = e.clientX; p.y = e.clientY; }
+  if (pinch !== null && pointers.size >= 2) {
+    const [a, b] = [...pointers.values()];
+    const r = stage.getBoundingClientRect();
+    const d = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const scale = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, pinch.s0 * d / pinch.d0));
+    // Keep the canvas point that was under the first midpoint under the new one.
+    const cx = (pinch.mid0.x - r.left - pinch.vx) / pinch.s0;
+    const cy = (pinch.mid0.y - r.top - pinch.vy) / pinch.s0;
+    view.scale = scale;
+    view.x = mid.x - r.left - cx * scale;
+    view.y = mid.y - r.top - cy * scale;
+    render();
+    return;
+  }
+  if (drag !== null && p !== undefined) {
     const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
-    if (!drag.moved && Math.hypot(dx, dy) > 4) {
+    if (!drag.moved && Math.hypot(dx, dy) > (drag.touch ? 10 : 4)) {
       drag.moved = true;
+      clearTimeout(longPress);
       stage.classList.add("dragging");
     }
     if (drag.moved) {
@@ -124,15 +182,29 @@ stage.addEventListener("pointermove", (e) => {
       render();
     }
   }
-  showCursor(cellAt(e.clientX, e.clientY));
+  if (e.pointerType !== "touch") showCursor(cellAt(e.clientX, e.clientY));
 });
-stage.addEventListener("pointerup", () => {
+function pointerEnd(e) {
+  if (!pointers.delete(e.pointerId)) return;
+  if (pinch !== null) {
+    if (pointers.size < 2) pinch = null;
+    if (pointers.size === 1) {
+      // One finger left: it keeps panning from where it is, no tap.
+      const [rest] = [...pointers.values()];
+      startDrag(rest.x, rest.y, e, true);
+    }
+    if (pointers.size > 0) return;
+  }
+  if (pointers.size > 0) return;
+  clearTimeout(longPress);
   const d = drag;
   drag = null;
   stage.classList.remove("dragging");
-  if (d !== null && !d.moved) clickAt(d.sx, d.sy, d.alt);
-});
-stage.addEventListener("pointerleave", () => { if (drag === null) showCursor(null); });
+  if (e.type === "pointerup" && d !== null && !d.moved && !d.done) clickAt(d.sx, d.sy, d.alt);
+}
+stage.addEventListener("pointerup", pointerEnd);
+stage.addEventListener("pointercancel", pointerEnd);
+stage.addEventListener("pointerleave", (e) => { if (drag === null && e.pointerType !== "touch") showCursor(null); });
 stage.addEventListener("contextmenu", (e) => {
   e.preventDefault();
   const cell = cellAt(e.clientX, e.clientY);

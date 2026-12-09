@@ -22,6 +22,8 @@ html, body {
 body {
   display: grid;
   grid-template-rows: auto 1fr auto;
+  /* One column that may shrink below its content (the palette strip scrolls). */
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .bar {
@@ -116,9 +118,32 @@ body.picking .stage { cursor: copy; }
   grid-template-columns: repeat(16, 24px);
   gap: 4px;
 }
+/* Phones: the palette is one scrolling strip of bigger swatches, controls are
+   finger-sized, and the long hint gives way to a short one. */
 @media (max-width: 640px) {
-  .palette { grid-template-columns: repeat(8, 28px); }
+  .tools { gap: .5rem; padding: .5rem; }
+  .tools .palette {
+    min-width: 0;
+    max-width: 100%;
+    flex: 1 1 100%;
+    display: flex;
+    gap: 6px;
+    width: 100%;
+    overflow-x: auto;
+    padding: 4px 2px;
+    scrollbar-width: none;
+  }
+  .tools .palette::-webkit-scrollbar { display: none; }
+  .palette .swatch { flex: none; width: 36px; height: 36px; }
+  .tools .info { width: 100%; gap: .6rem; flex-wrap: wrap; }
+  .info .name input { width: 8.5em; padding: .4rem; }
+  .tools .actions { margin-left: 0; width: 100%; }
+  .actions .tool { flex: 1 1 auto; padding: .55rem .5rem; }
+  .tools .hint { display: none; }
+  .bar .title { font-size: 1rem; }
 }
+/* No callout, selection or double-tap zoom on the canvas when touching it. */
+.stage { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 
 .swatch {
   width: 100%;
