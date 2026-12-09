@@ -1,0 +1,7 @@
+/// A Pixel Place page is open: sent when it connects and then once a minute.
+/// Pages count the distinct `session`s heard in the last minutes ("N drawing
+/// now"). Partition key: the session.
+event tenant:presence_event.seen extends tenant:presence_event {
+  1: session  string  required max(64)   /// Random per open tab (not the guest token).
+  2: name     string? max(32)            /// The display name chosen (not verified).
+}

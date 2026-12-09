@@ -1,0 +1,3 @@
+/// Someone has Pixel Place open. Not pixels: kept a day (presence only).
+event tenant:presence_event {
+}

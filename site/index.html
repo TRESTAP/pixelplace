@@ -11,7 +11,11 @@
 <body>
   <header class="bar">
     <h1 class="title">Pixel Place</h1>
-    <p class="status" id="status" data-tone="info" role="status" aria-live="polite">Connecting…</p>
+    <div class="bar-right">
+      <span class="online" id="online" hidden></span>
+      <p class="status" id="status" data-tone="info" role="status" aria-live="polite">Connecting…</p>
+      <button type="button" class="tool tool-small" id="activity-toggle" aria-pressed="false" aria-controls="activity">Activity</button>
+    </div>
   </header>
 
   <main class="stage" id="stage">
@@ -25,6 +29,10 @@
       </div>
       <ol class="history" id="history" hidden></ol>
     </div>
+    <aside class="activity" id="activity" aria-label="Recent placements" hidden>
+      <h2 class="activity-title">Recent placements</h2>
+      <ol class="history" id="activity-list"></ol>
+    </aside>
   </main>
 
   <footer class="tools">

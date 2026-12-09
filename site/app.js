@@ -14,7 +14,7 @@ import {
   tileName, hex, load, save,
 } from "./js/config.js";
 import { Transport } from "./js/net.js";
-import { ctx, paint, authorOf, applyEvent, loadSnapshot, colourAt } from "./js/canvas.js";
+import { ctx, paint, authorOf, applyEvent, loadSnapshot, colourAt, onPixel } from "./js/canvas.js";
 import { stage, fit, handlers } from "./js/view.js";
 import {
   setStatus, currentName, startCooldown, clearCooldown, coolingDown, hideInspect, showInspect,
@@ -24,6 +24,7 @@ import { initLinks } from "./js/links.js";
 import { initTools, maybePick } from "./js/tools.js";
 import { cellHistory, renderHistory } from "./js/history.js";
 import { initTimelapse } from "./js/timelapse.js";
+import { startPresence, noteActivity, initActivity } from "./js/presence.js";
 
 // ---------- identity ----------
 const TOKEN_KEY = "pixelplace.token";
@@ -112,6 +113,8 @@ async function boot() {
   initLinks(); // a #x,y,zoom link overrides the fitted view
   initTools();
   initTimelapse(() => (live ? transport : null));
+  initActivity();
+  onPixel(noteActivity);
   let site, cfg;
   try {
     [site, cfg] = await Promise.all([
@@ -135,6 +138,8 @@ async function boot() {
     setStatus("Loading canvas…");
     try {
       await subscribeCanvas();
+      // Presence never blocks the canvas: a failure only hides the count.
+      startPresence(transport, currentName).catch(() => {});
       live = true;
       setStatus("Live. Pixels are public.", "ok");
     } catch (err) {

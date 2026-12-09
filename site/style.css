@@ -248,3 +248,32 @@ body.picking .stage { cursor: copy; }
   font: inherit;
 }
 .tl-info { font-variant-numeric: tabular-nums; min-width: 12rem; }
+
+/* Header: online count, status, activity toggle. */
+.bar-right { display: flex; align-items: center; gap: .8rem; min-width: 0; }
+.online { color: var(--ok); font-size: .9rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.online[hidden] { display: none; }
+
+/* Activity feed: recent placements, top-right over the canvas. */
+.activity {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  width: min(18rem, calc(100% - 16px));
+  padding: .5rem .7rem;
+  border: 1px solid #333844;
+  border-radius: 6px;
+  background: #0f1115f0;
+  box-shadow: 0 6px 20px #0009;
+}
+.activity[hidden] { display: none; }
+.activity-title { margin: 0 0 .2rem; font-size: .85rem; font-weight: 600; color: var(--muted); }
+.activity .history { border-top: 0; margin-top: 0; padding-top: 0; max-height: 50vh; }
+.activity-where { color: var(--accent); font-size: .8rem; font-variant-numeric: tabular-nums; text-decoration: none; white-space: nowrap; }
+.activity-where:hover { text-decoration: underline; }
+
+@media (max-width: 640px) {
+  .bar .bar-right { gap: .5rem; }
+  .bar .status { font-size: .8rem; }
+}

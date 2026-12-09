@@ -24,5 +24,8 @@ resource "trestap_site_deployment" "pixelplace" {
     trestap_grant.websocket_emit_pixel_placed,
     trestap_function_limits.pixel_auth,
     trestap_retention.pixel_event_placed,
+    trestap_grant.websocket_read_presence,
+    trestap_grant.websocket_emit_presence,
+    trestap_retention.presence_seen,
   ]
 }

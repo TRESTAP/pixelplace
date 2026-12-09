@@ -61,8 +61,8 @@ variable "ws_limits" {
   default = {
     send_rate_per_sec              = 1
     send_burst                     = 3
-    installation_send_rate_per_sec = 50
-    installation_send_burst        = 100
+    installation_send_rate_per_sec = 100 # pixels + one presence heartbeat per open page a minute
+    installation_send_burst        = 200
     max_connections_per_address    = 4
     max_connections                = 1000
   }
