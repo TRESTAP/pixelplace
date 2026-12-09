@@ -24,8 +24,12 @@ export function fit() {
   render();
 }
 
+// The cell at the view's centre as of the last render (kept across resizes).
+let lastCentre = null;
+
 export function render() {
   board.style.setProperty("transform", `translate(${view.x}px, ${view.y}px) scale(${view.scale})`);
+  lastCentre = centreCell();
   handlers.changed();
 }
 
@@ -131,4 +135,10 @@ stage.addEventListener("contextmenu", (e) => {
   if (cell === null) handlers.dismiss();
   else handlers.inspect(cell, e.clientX, e.clientY);
 });
-window.addEventListener("resize", () => { handlers.dismiss(); fit(); });
+// A resize (a phone's address bar, rotating, a window drag) keeps the cell at
+// the centre and the zoom, instead of fitting the canvas again.
+window.addEventListener("resize", () => {
+  handlers.dismiss();
+  if (lastCentre === null) fit();
+  else centreOn(lastCentre.x, lastCentre.y, view.scale);
+});

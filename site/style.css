@@ -148,6 +148,20 @@ body {
   font: inherit;
 }
 
+/* Tool buttons (copy link, eyedropper, PNG, timelapse, ...). */
+.actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-left: auto; }
+.tool {
+  padding: .3rem .65rem;
+  border: 1px solid #333844;
+  border-radius: 4px;
+  background: #0f1115;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.tool:hover { border-color: #4b5262; }
+.tool[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.tool:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .hint { margin: 0; color: var(--muted); font-size: .85rem; flex-basis: 100%; }
 
 .noscript { padding: 1rem; }

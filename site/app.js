@@ -20,6 +20,7 @@ import {
   setStatus, currentName, startCooldown, clearCooldown, coolingDown, hideInspect, showInspect,
   color,
 } from "./js/ui.js";
+import { initLinks } from "./js/links.js";
 
 // ---------- identity ----------
 const TOKEN_KEY = "pixelplace.token";
@@ -100,6 +101,7 @@ async function subscribeCanvas() {
 // ---------- boot ----------
 async function boot() {
   fit();
+  initLinks(); // a #x,y,zoom link overrides the fitted view
   let site, cfg;
   try {
     [site, cfg] = await Promise.all([
