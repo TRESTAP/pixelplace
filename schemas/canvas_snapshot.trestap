@@ -1,0 +1,13 @@
+/// The whole Pixel Place canvas (512 x 512) in one object, kept current by
+/// tenant:canvas_painter: zlib-compressed arrays (extensions/pixel_common
+/// src/canvas.rs has the layouts). The page loads it, then subscribes to
+/// pixel events from `positions`; a live pixel applies only if its offset is
+/// newer than the cell's. One object, ID: UUIDv5 of "canvas" in the Pixel
+/// Place namespace.
+type tenant:canvas_snapshot {
+  1: canvas     string required max(16)   /// Always "main".
+  2: pixels     bytes?                    /// zlib: per cell, palette index + 1 (0 = empty).
+  3: offsets    bytes?                    /// zlib: per cell, u32 log offset + 1 of the pixel shown (0 = none).
+  4: authors    bytes?                    /// zlib: name table, then per cell u16 name index + 1.
+  5: positions  map<string, u64>?         /// Log partition -> next offset to read after this snapshot.
+}

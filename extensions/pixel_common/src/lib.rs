@@ -1,6 +1,8 @@
 //! Pixel Place: the canvas geometry, the palette and tile object IDs, the
 //! same as site/app.js.
 
+pub mod canvas;
+
 use uuid::Uuid;
 
 /// Canvas side in pixels.
