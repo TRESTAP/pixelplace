@@ -8,9 +8,10 @@
 # `bot-*`) are left out.
 #
 # A new version needs a new `version` here (and in Cargo.toml).
-# 1.1.0: 32 colours, `authors`.
+# 1.1.0: 32 colours, `authors`. 1.2.0: the canvas is 512 x 512 (4 x 4 tiles);
+# pixels outside it change nothing.
 name = "tenant:tile_snapshot"
-version = "1.1.0"
+version = "1.2.0"
 kinds = ["processor"]
 runtime = "wasm"
 ordering = "per_key"

@@ -1,4 +1,4 @@
-// Pixel Place: a shared 1280x1280 canvas on Trestap.
+// Pixel Place: a shared 512x512 canvas on Trestap.
 //
 // Each placed pixel is a `tenant:pixel_event.placed` event, sent over the
 // tenant's WebSocket transport and stored in the event log. On connect the page
@@ -12,7 +12,9 @@
 (() => {
   "use strict";
 
-  const SIZE = 1280;
+  // 512 x 512 (4 x 4 tiles of 128). Pixels stored outside it (from when the
+  // canvas was 1280 x 1280) are not shown.
+  const SIZE = 512;
   // Below this zoom one click cannot hit one pixel: a click zooms in instead.
   const PLACE_SCALE = 4;
   const CLICK_ZOOM = 8;
@@ -162,6 +164,7 @@
     if (m === null || v.pixels === null || typeof v.pixels !== "object") return;
     const authors = v.authors !== null && typeof v.authors === "object" ? v.authors : {};
     const ox = Number(m[1]) * TILE, oy = Number(m[2]) * TILE;
+    if (ox >= SIZE || oy >= SIZE) return; // a tile of the old, larger canvas
     for (const [k, c] of Object.entries(v.pixels)) {
       const i = Number(k), color = PALETTE[Number(c)];
       if (!Number.isInteger(i) || i < 0 || i >= TILE * TILE || color === undefined) continue;

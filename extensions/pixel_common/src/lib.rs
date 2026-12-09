@@ -4,8 +4,8 @@
 use uuid::Uuid;
 
 /// Canvas side in pixels.
-pub const SIZE: u32 = 1280;
-/// Tile side in pixels (10 x 10 tiles).
+pub const SIZE: u32 = 512;
+/// Tile side in pixels (4 x 4 tiles).
 pub const TILE: u32 = 128;
 /// UUIDv5 namespace of tile object IDs (site/app.js `TILE_NAMESPACE`).
 pub const TILE_NAMESPACE: Uuid = Uuid::from_u128(0x2f0c6f6e_3c1b_4f4e_9d7a_6b5e2a1c8d90);
@@ -75,8 +75,9 @@ mod tests {
     fn cells_and_tiles() {
         assert_eq!(cell(0, 0), Some(Cell { tile: "t-0-0".into(), index: 0 }));
         assert_eq!(cell(129, 1), Some(Cell { tile: "t-1-0".into(), index: 128 + 1 }));
-        assert_eq!(cell(1279, 1279), Some(Cell { tile: "t-9-9".into(), index: 16383 }));
-        assert_eq!(cell(1280, 0), None);
+        assert_eq!(cell(511, 511), Some(Cell { tile: "t-3-3".into(), index: 16383 }));
+        assert_eq!(cell(512, 0), None, "off the 512 x 512 canvas");
+        assert_eq!(cell(0, 1279), None);
     }
 
     #[test]

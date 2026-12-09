@@ -27,7 +27,7 @@ const MAX_INFLIGHT = Number(args["max-inflight"] ?? 20);
 const ABORT_RATIO = Number(args["abort-ratio"] ?? 0.5);
 const STAGES = (args.stages ?? "1000:20,10000:20,100000:30")
   .split(",").map((s) => s.split(":").map(Number)).map(([rate, secs]) => ({ rate, secs }));
-const SIZE = 1280;
+const SIZE = 512;
 // --visible 1: send like the page (tile subject, tile partition key), so bot
 // pixels show on the canvas and are painted into the tiles. Without it they
 // carry neither and the page's filter hides them.
