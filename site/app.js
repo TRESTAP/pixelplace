@@ -82,7 +82,11 @@
   const ctx = board.getContext("2d", { alpha: false });
   ctx.fillStyle = BACKGROUND;
   ctx.fillRect(0, 0, SIZE, SIZE);
-  const seen = new Set(); // event IDs already painted (replays after a reconnect)
+  // Per pixel, the time of the pixel shown. Live pixels and the history
+  // replay arrive on separate subscriptions in any order: an older pixel
+  // never paints over a newer one (pixels are last-write-wins), and a
+  // replayed duplicate changes nothing.
+  const shownAt = new Float64Array(SIZE * SIZE);
 
   function paint(x, y, color) {
     ctx.fillStyle = color;
@@ -91,15 +95,15 @@
 
   function applyEvent(ev) {
     if (ev === null || typeof ev !== "object") return;
-    if (typeof ev.id === "string") {
-      if (seen.has(ev.id)) return;
-      seen.add(ev.id);
-    }
     const p = ev.payload;
     if (p === null || typeof p !== "object") return;
     const x = Number(p.x), y = Number(p.y);
     if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= SIZE || y >= SIZE) return;
     if (typeof p.color !== "string" || !HEX_COLOR.test(p.color)) return;
+    const at = Date.parse(ev.occurred_at) || 0;
+    const i = y * SIZE + x;
+    if (at < shownAt[i]) return;
+    shownAt[i] = at;
     paint(x, y, p.color);
   }
 
@@ -443,9 +447,12 @@
         throw Object.assign(new Error("retrying"), { code: "retrying" });
       }
     }
-    // Only pixels with a tile subject: every real visitor's pixel has one
-    // (scripts/backfill.mjs re-sent the older ones), the load test's bot
-    // pixels have none. The server skips those, so they are never sent.
+    // Live first: a subscription delivers each partition in order, so new
+    // pixels on the history subscription would wait behind the whole
+    // replay. `latest` shows them at once; `earliest` fills in behind
+    // (applyEvent keeps the newest pixel per cell). Only pixels with a
+    // tile subject: the first load test's hidden bot pixels have none.
+    await transport.subscribe([EVENT_TYPE], "latest", applyEvent, undefined, REAL_PIXELS);
     await transport.subscribe([EVENT_TYPE], "earliest", applyEvent, undefined, REAL_PIXELS);
   }
 
