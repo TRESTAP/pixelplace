@@ -1,0 +1,18 @@
+# Pixel Place: creates the whole-canvas snapshot object (tenant:canvas_snapshot)
+# once, by answering `set {canvas: "main"}` for pixels whose subject is the
+# canvas (a stand-alone processor's set creates the object; the painter, a
+# transformer, only patches existing ones). Removed once the object exists.
+name = "tenant:canvas_init"
+version = "1.0.0"
+kinds = ["processor"]
+runtime = "wasm"
+ordering = "per_key"
+subscribes = ["tenant:pixel_event.placed"]
+
+[[reads]]
+schema = "tenant:pixel_event.placed"
+fields = ["x"]
+
+[[writes]]
+schema = "tenant:canvas_snapshot"
+fields = ["canvas"]

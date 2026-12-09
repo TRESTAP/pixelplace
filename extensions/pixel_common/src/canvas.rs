@@ -218,4 +218,24 @@ mod tests {
         let d = Canvas::decode(Some("not base64!"), None, Some(""), BTreeMap::new());
         assert_eq!(d, Canvas::default());
     }
+
+#[cfg(test)]
+mod fixture {
+    use super::*;
+
+    /// Writes a snapshot for the page's decoder check (ignored by default:
+    /// `cargo test -- --ignored write_fixture`).
+    #[test]
+    #[ignore]
+    fn write_fixture() {
+        let mut c = Canvas::default();
+        c.apply(&Placed { x: 0, y: 0, colour: 5, author: "ada", partition: 3, offset: 0 });
+        c.apply(&Placed { x: 511, y: 511, colour: 31, author: "", partition: 1, offset: 41 });
+        c.apply(&Placed { x: 10, y: 20, colour: 16, author: "zoë", partition: 3, offset: 7 });
+        let (p, o, a) = c.encode();
+        let pos: Vec<String> = c.positions.iter().map(|(k, v)| format!("\"{k}\":{v}")).collect();
+        let json = format!("{{\"pixels\":\"{p}\",\"offsets\":\"{o}\",\"authors\":\"{a}\",\"positions\":{{{}}}}}", pos.join(","));
+        std::fs::write("/home/infra/pixelplace/.tools/snapshot-fixture.json", json).unwrap();
+    }
+}
 }

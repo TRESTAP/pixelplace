@@ -45,6 +45,11 @@ pub fn cell(x: u32, y: u32) -> Option<Cell> {
 }
 
 /// The object ID of tile `name`.
+/// The object ID of the whole-canvas snapshot (`tenant:canvas_snapshot`):
+/// UUIDv5 of "canvas" in the same namespace (faa42cd3-0631-5dc9-8c2c-56700a459553).
+pub fn canvas_id() -> Uuid {
+    Uuid::new_v5(&TILE_NAMESPACE, b"canvas")
+}
 pub fn tile_id(name: &str) -> Uuid {
     Uuid::new_v5(&TILE_NAMESPACE, name.as_bytes())
 }

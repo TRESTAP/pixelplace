@@ -26,6 +26,10 @@
   const TILE_TYPE = "tenant:pixel_tile";
   // UUIDv5 namespace of tile object IDs (extensions/pixel_common).
   const TILE_NAMESPACE = "2f0c6f6e-3c1b-4f4e-9d7a-6b5e2a1c8d90";
+  // The whole-canvas snapshot object, UUIDv5 of "canvas" in that namespace
+  // (extensions/pixel_common canvas_id). Every pixel names it as subject, so
+  // tenant:canvas_painter applies it there; the partition key stays the tile.
+  const CANVAS_ID = "faa42cd3-0631-5dc9-8c2c-56700a459553";
   const COOLDOWN_MS = 3000;
   // Indices are stored in the tiles (extensions/pixel_common): only append.
   const PALETTE = [
@@ -110,13 +114,18 @@
   const shownAt = new Float64Array(SIZE * SIZE);
   // Per pixel, the name of whoever placed the pixel shown ("" for none).
   const authorOf = new Map();
+  // Per pixel, the log offset + 1 of the pixel shown (0: none), from the
+  // snapshot and from each delivered event's `position`. A cell's pixels
+  // are all in one partition (partition key = tile), so this orders them
+  // exactly: a pixel at or behind the cell's offset is already shown.
+  const cellOffset = new Uint32Array(SIZE * SIZE);
 
   function paint(x, y, color) {
     ctx.fillStyle = color;
     ctx.fillRect(x, y, 1, 1);
   }
 
-  function applyEvent(ev) {
+  function applyEvent(ev, position) {
     if (ev === null || typeof ev !== "object") return;
     const p = ev.payload;
     if (p === null || typeof p !== "object") return;
@@ -124,10 +133,16 @@
     if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= SIZE || y >= SIZE) return;
     if (typeof p.color !== "string" || !HEX_COLOR.test(p.color)) return;
     if (typeof p.author === "string" && BOT_NAME.test(p.author)) return; // load-test bot
-    const at = Date.parse(ev.occurred_at) || 0;
     const i = y * SIZE + x;
-    if (at < shownAt[i]) return;
-    shownAt[i] = at;
+    if (typeof position?.offset === "number") {
+      const stored = position.offset + 1;
+      if (stored <= cellOffset[i]) return;
+      cellOffset[i] = stored;
+    } else {
+      const at = Date.parse(ev.occurred_at) || 0;
+      if (at < shownAt[i]) return;
+      shownAt[i] = at;
+    }
     authorOf.set(i, typeof p.author === "string" ? p.author : "");
     paint(x, y, p.color);
   }
@@ -432,7 +447,7 @@
         const handler = this.subs.get(String(msg.sub)) ?? this.fallback;
         const seqs = [];
         for (const d of msg.events ?? []) {
-          try { handler?.(d.event); } catch { /* a bad event never blocks the stream */ }
+          try { handler?.(d.event, d.position); } catch { /* a bad event never blocks the stream */ }
           seqs.push(Number(d.seq));
         }
         if (seqs.length > 0 && this.ready) this.ws.send(JSON.stringify({ type: "ack", seqs }));
@@ -477,7 +492,7 @@
       await transport.send({
         type: EVENT_TYPE,
         partition_key: tileName(x, y),
-        subject: tileIds.get(tileName(x, y)),
+        subject: CANVAS_ID,
         payload: author === undefined ? { x, y, color } : { x, y, color, author },
       });
     } catch (err) {
@@ -496,39 +511,89 @@
   }
 
   // ---------- loading the canvas ----------
-  // Preferred: the tile objects first (the current state), then only the
-  // pixels newer than each tile (`start: {objects}`, platform card
-  // 535c9aff). Off until the card is deployed (TILE_START). A server that
-  // refuses the start gets a fresh connection replaying the whole log: a
-  // connection whose subscribe was refused may not answer the next one.
+  // Snapshot first (SNAPSHOT_START): the whole canvas in one compressed
+  // object (tenant:canvas_snapshot, kept by tenant:canvas_painter), fetched
+  // with get_objects; then pixel events from the snapshot's per-partition
+  // positions, each applied only if its offset is newer than the cell's.
+  // Off until the platform serves get_objects (card on the DataStream side).
+  // Without it: live first, then the whole history behind it.
+  const SNAPSHOT_TYPE = "tenant:canvas_snapshot";
+  const PIXEL_TOPIC = "tenant:pixel_event";
+  const SNAPSHOT_START = false;
   const REAL_PIXELS = { all: [{ field: "subject", op: "exists" }] };
-  const TILE_START = false;
-  let objectsStart = TILE_START;
+
+  async function inflate(b64) {
+    const z = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const stream = new Blob([z]).stream().pipeThrough(new DecompressionStream("deflate"));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+
+  const PALETTE_RGB = PALETTE.map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)));
+
+  // Draw the snapshot; returns its positions, or null when there is none.
+  async function loadSnapshot() {
+    const r = await transport.request({ type: "get_objects", object_type: SNAPSHOT_TYPE, ids: [CANVAS_ID] });
+    const v = r.objects?.[0]?.value;
+    if (v === undefined) return null;
+    const cells = SIZE * SIZE;
+    if (typeof v.pixels === "string") {
+      const px = await inflate(v.pixels);
+      if (px.length === cells) {
+        const img = ctx.getImageData(0, 0, SIZE, SIZE);
+        for (let i = 0; i < cells; i++) {
+          const c = px[i];
+          if (c === 0 || c > PALETTE_RGB.length) continue;
+          const [r0, g0, b0] = PALETTE_RGB[c - 1];
+          img.data[i * 4] = r0; img.data[i * 4 + 1] = g0; img.data[i * 4 + 2] = b0; img.data[i * 4 + 3] = 255;
+        }
+        ctx.putImageData(img, 0, 0);
+      }
+    }
+    if (typeof v.offsets === "string") {
+      const raw = await inflate(v.offsets);
+      if (raw.length === cells * 4) cellOffset.set(new Uint32Array(raw.buffer, raw.byteOffset, cells));
+    }
+    if (typeof v.authors === "string") {
+      const b = await inflate(v.authors);
+      const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+      const names = [];
+      let at = 2;
+      const dec = new TextDecoder();
+      for (let n = dv.getUint16(0, true); n > 0; n--) {
+        const len = b[at];
+        names.push(dec.decode(b.subarray(at + 1, at + 1 + len)));
+        at += 1 + len;
+      }
+      if (b.length - at === cells * 2) {
+        for (let i = 0; i < cells; i++) {
+          const k = dv.getUint16(at + i * 2, true);
+          if (k > 0) authorOf.set(i, names[k - 1] ?? "");
+        }
+      }
+    }
+    return v.positions ?? {};
+  }
+
   async function subscribeCanvas() {
-    if (objectsStart) {
-      try {
-        let tiles = 0;
-        await transport.subscribe([EVENT_TYPE], { objects: TILE_TYPE }, applyEvent, (objs) => {
-          for (const o of objs) { applyTile(o); tiles++; }
-          setStatus(`Loading canvas… ${tiles} tiles`);
-        });
+    if (SNAPSHOT_START) {
+      setStatus("Loading canvas…");
+      const positions = await loadSnapshot();
+      if (positions !== null) {
+        const partitions = Object.entries(positions)
+          .map(([p, offset]) => ({ topic: PIXEL_TOPIC, partition: Number(p), offset: Number(offset) }));
+        // A partition the snapshot has not seen yet starts from its beginning.
+        await transport.subscribe([EVENT_TYPE], { positions: { default: "earliest", partitions } },
+          applyEvent, undefined, REAL_PIXELS);
         return;
-      } catch (err) {
-        if (err?.code === "closed" || err?.code === "timeout") throw err;
-        objectsStart = false; // not supported here: replay the log instead
-        transport.ws?.close(4000, "retry without the objects start");
-        throw Object.assign(new Error("retrying"), { code: "retrying" });
       }
     }
     // Live first: a subscription delivers each partition in order, so new
     // pixels on the history subscription would wait behind the whole
     // replay. `latest` shows them at once; `earliest` fills in behind
-    // (applyEvent keeps the newest pixel per cell). Only pixels with a
-    // tile subject: the first load test's hidden bot pixels have none.
+    // (applyEvent keeps the newest pixel per cell).
     await transport.subscribe([EVENT_TYPE], "latest", applyEvent, undefined, REAL_PIXELS);
     await transport.subscribe([EVENT_TYPE], "earliest", applyEvent, undefined, REAL_PIXELS);
   }
-
   // ---------- boot ----------
   async function boot() {
     fit();
