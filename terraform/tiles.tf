@@ -19,22 +19,39 @@ locals {
 
 # --- processor mode ---------------------------------------------------------
 
+# Single-threaded: one call at a time in the whole installation
+# (concurrency 1) and one batch in flight (policy concurrency 1), so the
+# snapshot is built strictly one pixel after another, in log order, across
+# all tiles. Ordering per_key (the manifest) is what allows batches: a
+# batch's calls still run one per event in order, and its patches commit
+# in one transaction.
 resource "trestap_extension" "tile_snapshot" {
-  count      = local.processor_mode ? 1 : 0
-  tenant     = var.tenant_id
-  listing    = local.manifests.tile_snapshot.name
-  version    = local.manifests.tile_snapshot.version
-  depends_on = [terraform_data.package["tile_snapshot"]]
+  count       = local.processor_mode ? 1 : 0
+  tenant      = var.tenant_id
+  listing     = local.manifests.tile_snapshot.name
+  version     = local.manifests.tile_snapshot.version
+  concurrency = 1
+  depends_on  = [terraform_data.package["tile_snapshot"]]
 
-  subscription {
-    name        = "tile-snapshot"
-    kind        = "processor"
-    event_types = [trestap_schema.pixel_event_placed.name]
-    # From the start: on fresh (wiped) tiles this rebuilds them from every
-    # real pixel in the log.
-    start = "earliest"
-    # Batching (max_batch, card 535c9aff): the provider's subscription policy
-    # has no max_batch yet; set once DataStream confirms how.
+  # Left out while var.tile_subscribe is false: the first switch to
+  # processor mode creates the installation and its grants first, then the
+  # subscription, so no event is delivered before the read grant exists
+  # (a delivery without one is skipped without a call).
+  dynamic "subscription" {
+    for_each = var.tile_subscribe ? [1] : []
+    content {
+      name        = "tile-snapshot"
+      kind        = "processor"
+      event_types = [trestap_schema.pixel_event_placed.name]
+      # From the start: on fresh (wiped) tiles this rebuilds them from every
+      # real pixel in the log.
+      start = "earliest"
+      policy {
+        concurrency = 1
+      }
+      # max_batch (card 535c9aff) is not in the provider's subscription
+      # policy yet: scripts/deploy.sh sets it with the CLI (TILE_MAX_BATCH).
+    }
   }
 }
 

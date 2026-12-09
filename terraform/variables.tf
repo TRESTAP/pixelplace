@@ -50,12 +50,11 @@ variable "tile_mode" {
   }
 }
 
-variable "tile_max_batch" {
-  type        = number
-  description = "Pixels per batch of the tile_snapshot subscription (processor mode): one transaction stores a batch's patches."
-  default     = 200
+variable "tile_subscribe" {
+  type        = bool
+  description = "Processor mode: whether tile_snapshot's subscription exists. false only for the first apply of processor mode (installation and grants before any delivery). Its max_batch is set by scripts/deploy.sh (TILE_MAX_BATCH, default 200)."
+  default     = true
 }
-
 variable "ws_limits" {
   type        = map(number)
   description = "Send and connection limits of the websocket installation (docs/websocket-protocol.md). The defaults are for real visitors; scripts/loadtest.sh overrides them for a test."

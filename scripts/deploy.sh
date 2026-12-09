@@ -63,4 +63,12 @@ fi
 
 # Step 3: the whole configuration, including the site.
 "${TF[@]}" apply -input=false "${APPROVE[@]}"
+
+# Step 4 (processor mode): the snapshot processor's batch size, which the
+# provider cannot set yet (card 535c9aff). One batch in flight, so it stays
+# single-threaded.
+if [ "${TF_VAR_tile_mode:-flow}" = "processor" ]; then
+  trestap --server "${TRESTAP_SERVER:-https://trestap.com}" --tenant "$TF_VAR_tenant_id" \
+    subscription update tile-snapshot --max-batch "${TILE_MAX_BATCH:-200}" --concurrency 1 --yes
+fi
 "${TF[@]}" output
