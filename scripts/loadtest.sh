@@ -47,4 +47,6 @@ export TF_VAR_ws_limits="{send_rate_per_sec=$(( PER_CONN * 12 / 10 + 1 )),send_b
 
 ID="$("${TF[@]}" output -raw websocket_installation_id)"
 echo "== load: stages $STAGES over $CONNS connections" >&2
-node "$ROOT/scripts/loadgen.mjs" --installation "$ID" --conns "$CONNS" --stages "$STAGES"
+# VISIBLE=1: bot pixels carry tile subjects and partition keys like the
+# page's, so they show on the canvas and go into the tiles (for good).
+node "$ROOT/scripts/loadgen.mjs" --installation "$ID" --conns "$CONNS" --stages "$STAGES" --visible "${VISIBLE:-0}"

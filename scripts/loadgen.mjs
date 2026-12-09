@@ -10,7 +10,7 @@
 // one machine cannot open one connection per bot). Prints one JSON line per
 // second and a summary per stage; aborts when errors exceed --abort-ratio of
 // what was attempted over 5 s.
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 const args = Object.fromEntries(
   process.argv.slice(2).reduce((acc, a, i, all) => {
@@ -28,6 +28,23 @@ const ABORT_RATIO = Number(args["abort-ratio"] ?? 0.5);
 const STAGES = (args.stages ?? "1000:20,10000:20,100000:30")
   .split(",").map((s) => s.split(":").map(Number)).map(([rate, secs]) => ({ rate, secs }));
 const SIZE = 1280;
+// --visible 1: send like the page (tile subject, tile partition key), so bot
+// pixels show on the canvas and are painted into the tiles. Without it they
+// carry neither and the page's filter hides them.
+const VISIBLE = args.visible === "1";
+const NAMESPACE = Buffer.from("2f0c6f6e3c1b4f4e9d7a6b5e2a1c8d90", "hex");
+const tileIds = new Map();
+function tileId(name) {
+  let id = tileIds.get(name);
+  if (id !== undefined) return id;
+  const b = createHash("sha1").update(Buffer.concat([NAMESPACE, Buffer.from(name)])).digest().subarray(0, 16);
+  b[6] = (b[6] & 0x0f) | 0x50;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = b.toString("hex");
+  id = `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  tileIds.set(name, id);
+  return id;
+}
 const PALETTE = ["#ffffff", "#e4e4e4", "#888888", "#222222", "#ffa7d1", "#e50000", "#e59500", "#a06a42",
   "#e5d900", "#94e044", "#02be01", "#00d3dd", "#0083c7", "#0000ea", "#cf6ee4", "#820080"];
 if (!INSTALLATION) { console.error("--installation is required"); process.exit(2); }
@@ -116,13 +133,15 @@ class Conn {
     const events = [];
     for (let k = 0; k < n; k++) {
       const bot = botSeq++ % BOTS;
+      const x = (Math.random() * SIZE) | 0, y = (Math.random() * SIZE) | 0;
+      const tile = `t-${(x / 128) | 0}-${(y / 128) | 0}`;
       events.push({
         type: "tenant:pixel_event.placed",
-        partition_key: "canvas",
+        partition_key: VISIBLE ? tile : "canvas",
+        ...(VISIBLE ? { subject: tileId(tile) } : {}),
         idempotency_key: randomUUID(),
         payload: {
-          x: (Math.random() * SIZE) | 0,
-          y: (Math.random() * SIZE) | 0,
+          x, y,
           color: PALETTE[(Math.random() * PALETTE.length) | 0],
           author: `bot-${bot}`,
         },
