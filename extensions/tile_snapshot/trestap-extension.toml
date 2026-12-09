@@ -1,14 +1,16 @@
 # Pixel Place: keeps the tile objects (`tenant:pixel_tile`) current, one
 # processor instead of the `paint` flow (platform card 535c9aff). For each
-# pixel it answers a patch of the tile its subject names: `tile` plus the
-# one pixel in `pixels`; map fields merge per key and the first `set`
-# creates the tile. Ordering per key (the tile), so a tile's pixels apply in
-# order; with a delivery policy `max_batch` > 1 a batch's patches are stored
-# in one transaction. Load-test pixels (author `bot-*`) are left out.
+# pixel it answers a patch of the tile its subject names: `tile`, the one
+# pixel in `pixels` and who placed it in `authors`; map fields merge per key
+# and the first `set` creates the tile. Ordering per key (the tile), so a
+# tile's pixels apply in order; with a delivery policy `max_batch` > 1 a
+# batch's patches are stored in one transaction. Load-test pixels (author
+# `bot-*`) are left out.
 #
 # A new version needs a new `version` here (and in Cargo.toml).
+# 1.1.0: 32 colours, `authors`.
 name = "tenant:tile_snapshot"
-version = "1.0.0"
+version = "1.1.0"
 kinds = ["processor"]
 runtime = "wasm"
 ordering = "per_key"
@@ -20,4 +22,4 @@ fields = ["x", "y", "color", "author"]
 
 [[writes]]
 schema = "tenant:pixel_tile"
-fields = ["tile", "pixels"]
+fields = ["tile", "pixels", "authors"]

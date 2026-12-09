@@ -17,6 +17,10 @@
   <main class="stage" id="stage">
     <canvas id="board" class="board" width="1280" height="1280" aria-label="Shared pixel canvas"></canvas>
     <div class="cursor" id="cursor" hidden></div>
+    <div class="inspect" id="inspect" role="tooltip" hidden>
+      <span class="inspect-swatch" id="inspect-swatch"></span>
+      <span class="inspect-text"><span class="inspect-who" id="inspect-who"></span><span class="inspect-where" id="inspect-where"></span></span>
+    </div>
   </main>
 
   <footer class="tools">
@@ -28,7 +32,7 @@
         <input id="name" type="text" maxlength="32" autocomplete="nickname" spellcheck="false">
       </label>
     </div>
-    <p class="hint">Click to zoom in, then click to place · drag to pan · scroll to zoom · pixels are public</p>
+    <p class="hint">Click to zoom in, then click to place · right-click a pixel to see who placed it · drag to pan · scroll to zoom · pixels are public</p>
   </footer>
   <noscript><p class="noscript">Pixel Place needs JavaScript.</p></noscript>
 </body>

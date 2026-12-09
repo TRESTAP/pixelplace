@@ -220,7 +220,7 @@ dependencies = [
 
 [[package]]
 name = "pixelplace-tile-snapshot"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "pixelplace-common",
  "serde_json",

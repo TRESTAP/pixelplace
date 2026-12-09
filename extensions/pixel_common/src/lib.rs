@@ -9,10 +9,14 @@ pub const SIZE: u32 = 1280;
 pub const TILE: u32 = 128;
 /// UUIDv5 namespace of tile object IDs (site/app.js `TILE_NAMESPACE`).
 pub const TILE_NAMESPACE: Uuid = Uuid::from_u128(0x2f0c6f6e_3c1b_4f4e_9d7a_6b5e2a1c8d90);
-/// The palette, by index (site/app.js `PALETTE`).
-pub const PALETTE: [&str; 16] = [
+/// The palette, by index (site/app.js `PALETTE`). Indices are stored in the
+/// tiles: only ever append, never reorder.
+pub const PALETTE: [&str; 32] = [
     "#ffffff", "#e4e4e4", "#888888", "#222222", "#ffa7d1", "#e50000", "#e59500", "#a06a42",
     "#e5d900", "#94e044", "#02be01", "#00d3dd", "#0083c7", "#0000ea", "#cf6ee4", "#820080",
+    // 16..31 (2026-12-09): black, darker shades, skin tones and pastels.
+    "#000000", "#515252", "#6d001a", "#be0039", "#ff4500", "#ffd635", "#fff8b8", "#6d482f",
+    "#ffb470", "#00756f", "#00a368", "#7eed56", "#2450a4", "#51e9f4", "#6a5cff", "#ff99aa",
 ];
 
 /// Where a pixel lands: its tile's name and its index within the tile.
@@ -80,7 +84,9 @@ mod tests {
         assert_eq!(palette_index("#e50000"), Some(5));
         assert_eq!(palette_index("#E50000"), Some(5));
         assert_eq!(palette_index("#fe0101"), Some(5));
-        assert_eq!(palette_index("#000000"), Some(3));
+        assert_eq!(palette_index("#000000"), Some(16), "black is in the palette now");
+        assert_eq!(palette_index("#ff99aa"), Some(31));
+        assert_eq!(palette_index("#010101"), Some(16), "nearest");
         assert_eq!(palette_index("red"), None);
     }
 

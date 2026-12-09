@@ -25,11 +25,27 @@
   // UUIDv5 namespace of tile object IDs (extensions/pixel_common).
   const TILE_NAMESPACE = "2f0c6f6e-3c1b-4f4e-9d7a-6b5e2a1c8d90";
   const COOLDOWN_MS = 3000;
+  // Indices are stored in the tiles (extensions/pixel_common): only append.
   const PALETTE = [
     "#ffffff", "#e4e4e4", "#888888", "#222222",
     "#ffa7d1", "#e50000", "#e59500", "#a06a42",
     "#e5d900", "#94e044", "#02be01", "#00d3dd",
     "#0083c7", "#0000ea", "#cf6ee4", "#820080",
+    // 16..31: black, darker shades, skin tones and pastels.
+    "#000000", "#515252", "#6d001a", "#be0039",
+    "#ff4500", "#ffd635", "#fff8b8", "#6d482f",
+    "#ffb470", "#00756f", "#00a368", "#7eed56",
+    "#2450a4", "#51e9f4", "#6a5cff", "#ff99aa",
+  ];
+  // The swatches' order on screen: ramps by hue, dark to light.
+  const SWATCH_ORDER = [
+    16, 3, 17, 2, 1, 0, // greys
+    18, 19, 5, 20, // reds
+    6, 21, 8, 22, // oranges and yellows
+    23, 7, 24, // browns and skin
+    25, 26, 10, 9, 27, // greens
+    28, 13, 30, 12, 11, 29, // blues
+    15, 14, 4, 31, // purples and pinks
   ];
   const BACKGROUND = "#ffffff";
   const TOKEN_KEY = "pixelplace.token";
@@ -90,6 +106,8 @@
   // never paints over a newer one (pixels are last-write-wins), and a
   // replayed duplicate changes nothing.
   const shownAt = new Float64Array(SIZE * SIZE);
+  // Per pixel, the name of whoever placed the pixel shown ("" for none).
+  const authorOf = new Map();
 
   function paint(x, y, color) {
     ctx.fillStyle = color;
@@ -108,9 +126,9 @@
     const i = y * SIZE + x;
     if (at < shownAt[i]) return;
     shownAt[i] = at;
+    authorOf.set(i, typeof p.author === "string" ? p.author : "");
     paint(x, y, p.color);
   }
-
   // ---------- tiles ----------
   const tileName = (x, y) => `t-${Math.floor(x / TILE)}-${Math.floor(y / TILE)}`;
 
@@ -136,22 +154,28 @@
   }
 
   // Paint a tile object's snapshot: `pixels` maps the index within the
-  // tile (y*128+x) to a palette index.
+  // tile (y*128+x) to a palette index, `authors` the same index to who
+  // placed it.
   function applyTile(obj) {
     const v = obj?.value;
     const m = /^t-(\d+)-(\d+)$/.exec(String(v?.tile ?? ""));
     if (m === null || v.pixels === null || typeof v.pixels !== "object") return;
+    const authors = v.authors !== null && typeof v.authors === "object" ? v.authors : {};
     const ox = Number(m[1]) * TILE, oy = Number(m[2]) * TILE;
     for (const [k, c] of Object.entries(v.pixels)) {
       const i = Number(k), color = PALETTE[Number(c)];
       if (!Number.isInteger(i) || i < 0 || i >= TILE * TILE || color === undefined) continue;
-      paint(ox + (i % TILE), oy + Math.floor(i / TILE), color);
+      const x = ox + (i % TILE), y = oy + Math.floor(i / TILE);
+      paint(x, y, color);
+      authorOf.set(y * SIZE + x, typeof authors[k] === "string" ? authors[k] : "");
     }
   }
 
   // ---------- palette ----------
   let color = PALETTE.includes(load(COLOR_KEY)) ? load(COLOR_KEY) : PALETTE[5];
-  const swatches = PALETTE.map((c) => {
+  const swatches = new Map();
+  for (const idx of SWATCH_ORDER) {
+    const c = PALETTE[idx];
     const b = document.createElement("button");
     b.type = "button";
     b.className = "swatch";
@@ -161,12 +185,12 @@
     b.style.setProperty("background", c); // CSSOM, allowed by the CSP (unlike style= attributes)
     b.addEventListener("click", () => selectColor(c));
     paletteEl.append(b);
-    return b;
-  });
+    swatches.set(c, b);
+  }
   function selectColor(c) {
     color = c;
     save(COLOR_KEY, c);
-    swatches.forEach((b, i) => b.setAttribute("aria-checked", String(PALETTE[i] === c)));
+    for (const [sc, b] of swatches) b.setAttribute("aria-checked", String(sc === c));
   }
   selectColor(color);
 
@@ -254,6 +278,44 @@
     }
   });
   stage.addEventListener("pointerleave", () => { if (drag === null) showCursor(null); });
+
+  // ---------- inspector: right-click shows who placed a pixel ----------
+  const inspect = $("inspect");
+  const inspectSwatch = $("inspect-swatch");
+  const inspectWho = $("inspect-who");
+  const inspectWhere = $("inspect-where");
+  const hideInspect = () => { inspect.hidden = true; };
+
+  stage.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    const cell = cellAt(e.clientX, e.clientY);
+    if (cell === null) { hideInspect(); return; }
+    const who = authorOf.get(cell.y * SIZE + cell.x);
+    const [r, g, b] = ctx.getImageData(cell.x, cell.y, 1, 1).data;
+    inspectSwatch.style.setProperty("background", `rgb(${r}, ${g}, ${b})`);
+    if (who === undefined) {
+      inspectWho.textContent = "Nobody has painted here";
+      inspectWho.dataset.empty = "";
+    } else if (who === "") {
+      inspectWho.textContent = "Placed without a name";
+      inspectWho.dataset.empty = "";
+    } else {
+      inspectWho.textContent = who; // text only: names are user input
+      delete inspectWho.dataset.empty;
+    }
+    inspectWhere.textContent = `${cell.x}, ${cell.y}`;
+    inspect.hidden = false;
+    // Next to the pointer, kept inside the stage.
+    const r0 = stage.getBoundingClientRect();
+    const w = inspect.offsetWidth, h = inspect.offsetHeight;
+    const left = Math.min(e.clientX - r0.left + 14, r0.width - w - 8);
+    const top = Math.min(e.clientY - r0.top + 14, r0.height - h - 8);
+    inspect.style.setProperty("transform", `translate(${Math.max(8, left)}px, ${Math.max(8, top)}px)`);
+  });
+  stage.addEventListener("pointerdown", (e) => { if (e.button !== 2) hideInspect(); });
+  stage.addEventListener("wheel", hideInspect, { passive: true });
+  window.addEventListener("keydown", (e) => { if (e.key === "Escape") hideInspect(); });
+  window.addEventListener("resize", hideInspect);
   window.addEventListener("resize", fit);
 
   // ---------- cooldown ----------
@@ -403,7 +465,10 @@
     if (Date.now() < readyAt) return;
     const author = cleanName(nameInput.value) || undefined;
     const previous = ctx.getImageData(x, y, 1, 1).data;
+    const i = y * SIZE + x;
+    const previousAuthor = authorOf.get(i);
     paint(x, y, color); // optimistic; the stored event repaints it
+    authorOf.set(i, author ?? "");
     startCooldown(COOLDOWN_MS);
     try {
       await transport.send({
@@ -414,6 +479,7 @@
       });
     } catch (err) {
       ctx.putImageData(new ImageData(previous, 1, 1), x, y);
+      if (previousAuthor === undefined) authorOf.delete(i); else authorOf.set(i, previousAuthor);
       const code = err?.code ?? "";
       if (code === "rate_limited" || code === "limit_exceeded" || code === "too_many_requests") {
         startCooldown(Math.min(300000, Math.max(1000, err.retryAfterMs ?? 10000)));

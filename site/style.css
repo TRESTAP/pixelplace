@@ -69,6 +69,37 @@ body {
   transform-origin: 0 0;
 }
 
+/* Right-click inspector: who placed the pixel. */
+.inspect {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  max-width: 18rem;
+  padding: .4rem .6rem;
+  border: 1px solid #333844;
+  border-radius: 6px;
+  background: #0f1115f0;
+  box-shadow: 0 6px 20px #0009;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.inspect[hidden] { display: none; }
+.inspect-swatch {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 1px solid #0008;
+  border-radius: 3px;
+}
+.inspect-text { display: flex; flex-direction: column; min-width: 0; }
+.inspect-who { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.inspect-who[data-empty] { font-weight: 400; color: var(--muted); font-style: italic; }
+.inspect-where { color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
+
 .tools {
   display: flex;
   flex-wrap: wrap;
@@ -78,11 +109,19 @@ body {
   background: var(--panel);
 }
 
-.palette { display: flex; flex-wrap: wrap; gap: 4px; }
+/* 32 colours: two rows of 16 on wide screens, wrapping on narrow ones. */
+.palette {
+  display: grid;
+  grid-template-columns: repeat(16, 24px);
+  gap: 4px;
+}
+@media (max-width: 640px) {
+  .palette { grid-template-columns: repeat(8, 28px); }
+}
 
 .swatch {
-  width: 28px;
-  height: 28px;
+  width: 100%;
+  aspect-ratio: 1;
   padding: 0;
   border: 2px solid #0006;
   border-radius: 4px;

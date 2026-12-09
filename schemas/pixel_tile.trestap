@@ -2,8 +2,9 @@
 /// tiles, `t-<tx>-<ty>`, tx and ty 0 to 9). Object ID: UUIDv5 of the tile
 /// name in the Pixel Place namespace (site/app.js, extensions/*/src/lib.rs).
 /// Pixel events carry it as their subject and the tile name as their
-/// partition key; the `paint` flow keeps this object current.
+/// partition key; tenant:tile_snapshot keeps this object current.
 type tenant:pixel_tile {
   1: tile    string required max(16) searchable(exact)   /// `t-<tx>-<ty>`.
-  2: pixels  map<string, u8>?   /// Pixel index within the tile ("0" to "16383", y*128+x) -> palette index (0 to 15); absent: unpainted. Optional: tile_init creates the tile with `tile` only.
+  2: pixels  map<string, u8>?   /// Pixel index within the tile ("0" to "16383", y*128+x) -> palette index (0 to 31); absent: unpainted. Optional: a tile is created with `tile` only.
+  3: authors map<string, string>?   /// Pixel index -> the display name of whoever placed the pixel shown (absent: none given).
 }

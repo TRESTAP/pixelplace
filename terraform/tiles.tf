@@ -68,7 +68,7 @@ resource "trestap_grant" "tile_snapshot_writes_tile" {
   extension = trestap_extension.tile_snapshot[0].id
   access    = "write"
   schema    = trestap_schema.pixel_tile.name
-  fields    = ["tile", "pixels"]
+  fields    = ["tile", "pixels", "authors"]
 }
 
 # The page's guests read the tiles: `start: {objects}` hands them out first
