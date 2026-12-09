@@ -23,6 +23,7 @@ import {
 import { initLinks } from "./js/links.js";
 import { initTools, maybePick } from "./js/tools.js";
 import { cellHistory, renderHistory } from "./js/history.js";
+import { initTimelapse } from "./js/timelapse.js";
 
 // ---------- identity ----------
 const TOKEN_KEY = "pixelplace.token";
@@ -110,6 +111,7 @@ async function boot() {
   fit();
   initLinks(); // a #x,y,zoom link overrides the fitted view
   initTools();
+  initTimelapse(() => (live ? transport : null));
   let site, cfg;
   try {
     [site, cfg] = await Promise.all([

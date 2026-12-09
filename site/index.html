@@ -40,9 +40,28 @@
       <button type="button" class="tool" id="eyedropper" aria-pressed="false" title="Pick a colour from the canvas (or Alt-click)">💧 Pick colour</button>
       <button type="button" class="tool" id="download" title="Download the canvas as a PNG (4×)">Download PNG</button>
       <button type="button" class="tool" id="copy-link" title="Copy a link to this view">Copy link</button>
+      <button type="button" class="tool" id="timelapse-open" title="Replay the canvas's whole history">▶ Timelapse</button>
     </div>
     <p class="hint">Click to zoom in, then click to place · right-click a pixel to see who placed it · Alt-click picks its colour · drag to pan · scroll to zoom · pixels are public</p>
   </footer>
+
+  <div class="timelapse" id="timelapse" role="dialog" aria-label="Timelapse" hidden>
+    <div class="tl-frame"><canvas id="tl-canvas" class="tl-canvas" width="512" height="512" aria-label="The canvas's history"></canvas></div>
+    <div class="tl-controls">
+      <button type="button" class="tool" id="tl-play">Play</button>
+      <input type="range" id="tl-scrub" class="tl-scrub" min="0" max="0" value="0" aria-label="Position in the history">
+      <label class="tl-speed">Speed
+        <select id="tl-speed">
+          <option value="10">10 pixels/s</option>
+          <option value="60" selected>60 pixels/s</option>
+          <option value="300">300 pixels/s</option>
+          <option value="2000">2000 pixels/s</option>
+        </select>
+      </label>
+      <span class="tl-info" id="tl-info"></span>
+      <button type="button" class="tool" id="tl-close">Close</button>
+    </div>
+  </div>
   <noscript><p class="noscript">Pixel Place needs JavaScript.</p></noscript>
 </body>
 </html>

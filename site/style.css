@@ -204,3 +204,47 @@ body.picking .stage { cursor: copy; }
 .hint { margin: 0; color: var(--muted); font-size: .85rem; flex-basis: 100%; }
 
 .noscript { padding: 1rem; }
+
+/* Timelapse overlay: the history replayed on its own canvas. */
+.timelapse {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .8rem;
+  padding: 1rem;
+  background: #0b0c10f2;
+}
+.timelapse[hidden] { display: none; }
+.tl-frame { box-shadow: 0 0 0 1px #2a2e37, 0 10px 40px #000a; }
+.tl-canvas {
+  display: block;
+  width: min(92vw, calc(100vh - 9rem), 1024px);
+  height: auto;
+  aspect-ratio: 1;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+.tl-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .6rem 1rem;
+  width: min(92vw, 1024px);
+  color: var(--muted);
+}
+.tl-scrub { flex: 1 1 12rem; min-width: 8rem; accent-color: var(--accent); }
+.tl-speed { display: flex; align-items: center; gap: .4rem; }
+.tl-speed select {
+  padding: .25rem .4rem;
+  border: 1px solid #333844;
+  border-radius: 4px;
+  background: #0f1115;
+  color: var(--text);
+  font: inherit;
+}
+.tl-info { font-variant-numeric: tabular-nums; min-width: 12rem; }
