@@ -1,0 +1,27 @@
+# Pixel Place: keeps the whole-canvas snapshot (tenant:canvas_snapshot) current.
+# A stand-alone transformer on placed pixels whose subject is the canvas: the
+# snapshot in hand + the pixel + its log position (call context) -> the
+# changed compressed fields. Its sender's identity (`sources`) tags the name
+# shown, so names cannot be faked. Run single-threaded (terraform/canvas.tf).
+#
+# A new version needs a new `version` here (and in Cargo.toml).
+name = "tenant:canvas_painter"
+version = "1.0.0"
+kinds = ["transformer"]
+runtime = "wasm"
+
+[[reads]]
+schema = "tenant:pixel_event.placed"
+fields = ["x", "y", "color", "author"]
+
+[[reads]]
+schema = "tenant:canvas_snapshot"
+fields = ["canvas", "pixels", "offsets", "authors", "positions"]
+
+[[writes]]
+schema = "tenant:canvas_snapshot"
+fields = ["pixels", "offsets", "authors", "positions"]
+
+# Who sent each pixel: the name shown carries the sender's tag.
+[sources]
+required = true

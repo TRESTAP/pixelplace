@@ -7,7 +7,7 @@
 locals {
   extension_root = abspath("${path.module}/../extensions")
   # The tenant-private extensions, by directory under extensions/.
-  extensions = toset(["pixel_auth", "tile_init", "tile_painter", "tile_snapshot"])
+  extensions = toset(["pixel_auth", "tile_init", "tile_painter", "tile_snapshot", "canvas_init", "canvas_painter"])
   # name and version of each manifest: an installation follows a new version.
   manifests = {
     for k in local.extensions : k => {
@@ -43,7 +43,8 @@ resource "terraform_data" "package" {
     ))
   }
 
-  depends_on = [trestap_schema.pixel_event_placed, trestap_schema.pixel_tile]
+  # Every schema a manifest names must exist before its package registers.
+  depends_on = [trestap_schema.pixel_event_placed, trestap_schema.pixel_tile, trestap_schema.canvas_snapshot]
 }
 
 moved {

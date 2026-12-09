@@ -30,7 +30,7 @@ export TF_VAR_trestap_cli="$(command -v trestap)"
 
 # The extensions' components (the auth crate's library is pixelplace_auth).
 ARTS=()
-for ext in pixel_auth tile_init tile_painter tile_snapshot; do
+for ext in pixel_auth tile_init tile_painter tile_snapshot canvas_init canvas_painter; do
   (cd "$ROOT/extensions/$ext" && cargo build --release --target wasm32-wasip2)
   lib="pixelplace_${ext#pixel_}"
   ARTS+=("\"$ext\" = \"$ROOT/extensions/$ext/target/wasm32-wasip2/release/$lib.wasm\"")
@@ -48,7 +48,6 @@ APPROVE=()
   -target=trestap_grant.websocket_emit_pixel_placed \
   -target=trestap_function_limits.pixel_auth \
   -target=trestap_retention.pixel_event_placed \
-  -target=trestap_flow.paint \
   -target=terraform_data.package \
   -target=terraform_data.auth_package
 
@@ -63,12 +62,4 @@ fi
 
 # Step 3: the whole configuration, including the site.
 "${TF[@]}" apply -input=false "${APPROVE[@]}"
-
-# Step 4 (processor mode): the snapshot processor's batch size, which the
-# provider cannot set yet (card 535c9aff). One batch in flight, so it stays
-# single-threaded.
-if [ "${TF_VAR_tile_mode:-flow}" = "processor" ]; then
-  trestap --server "${TRESTAP_SERVER:-https://trestap.com}" --tenant "$TF_VAR_tenant_id" \
-    subscription update tile-snapshot --max-batch "${TILE_MAX_BATCH:-200}" --concurrency 1 --yes
-fi
 "${TF[@]}" output

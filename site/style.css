@@ -277,3 +277,7 @@ body.picking .stage { cursor: copy; }
   .bar .bar-right { gap: .5rem; }
   .bar .status { font-size: .8rem; }
 }
+
+/* How far to trust a name: "unverified" (live, typed only) or "from before verification". */
+.inspect-note { color: #e0b252; font-size: .75rem; cursor: help; }
+.inspect-note[hidden] { display: none; }

@@ -79,6 +79,7 @@ const inspectSwatch = $("inspect-swatch");
 const inspectWho = $("inspect-who");
 const inspectWhere = $("inspect-where");
 const historyButton = $("inspect-history");
+const inspectNote = $("inspect-note");
 export const historyList = $("history");
 let anchor = null; // { stage, cell, clientX, clientY } of the open inspector
 export const inspectedCell = () => anchor?.cell ?? null;
@@ -99,20 +100,32 @@ function placeInspect() {
   inspect.style.setProperty("transform", `translate(${Math.max(8, left)}px, ${Math.max(8, top)}px)`);
 }
 
+// The name to show and a note on how far to trust it. Snapshot names carry the
+// sender's tag ("ada #3f9c"); #0000 marks pixels from before verification;
+// live names (`verified` false) are only what was typed.
+export function describeName(who, verified) {
+  if (who === undefined) return { text: "Nobody has painted here", note: "", empty: true };
+  const legacy = / ?#0000$/.exec(who);
+  if (legacy !== null) {
+    const name = who.slice(0, legacy.index);
+    return { text: name === "" ? "Placed without a name" : name, note: "from before verification", empty: name === "" };
+  }
+  if (who === "") return { text: "Placed without a name", note: verified ? "" : "unverified", empty: true };
+  return { text: who, note: verified ? "" : "unverified", empty: false };
+}
+
 // Show who placed the pixel at `cell` (rgb: its colour) next to the pointer.
-export function showInspect(stage, cell, rgb, who, clientX, clientY) {
+export function showInspect(stage, cell, rgb, who, clientX, clientY, verified = true) {
   anchor = { stage, cell, clientX, clientY };
   inspectSwatch.style.setProperty("background", `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`);
-  if (who === undefined) {
-    inspectWho.textContent = "Nobody has painted here";
-    inspectWho.dataset.empty = "";
-  } else if (who === "") {
-    inspectWho.textContent = "Placed without a name";
-    inspectWho.dataset.empty = "";
-  } else {
-    inspectWho.textContent = who; // text only: names are user input
-    delete inspectWho.dataset.empty;
-  }
+  const d = describeName(who, verified);
+  inspectWho.textContent = d.text; // text only: names are user input
+  if (d.empty) inspectWho.dataset.empty = ""; else delete inspectWho.dataset.empty;
+  inspectNote.textContent = d.note;
+  inspectNote.hidden = d.note === "";
+  inspectNote.title = d.note === "unverified"
+    ? "Placed after this page loaded: the name is only what was typed. Reload to see its verified tag."
+    : d.note === "" ? "" : "Placed before names were verified: the name is only what was typed.";
   inspectWhere.textContent = `${cell.x}, ${cell.y}`;
   historyList.hidden = true;
   historyList.replaceChildren();

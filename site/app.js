@@ -14,7 +14,7 @@ import {
   tileName, hex, load, save,
 } from "./js/config.js";
 import { Transport } from "./js/net.js";
-import { ctx, paint, authorOf, applyEvent, loadSnapshot, colourAt, onPixel } from "./js/canvas.js";
+import { ctx, paint, authorOf, unverified, applyEvent, loadSnapshot, colourAt, onPixel } from "./js/canvas.js";
 import { stage, fit, handlers } from "./js/view.js";
 import {
   setStatus, currentName, startCooldown, clearCooldown, coolingDown, hideInspect, showInspect,
@@ -53,6 +53,7 @@ async function place(x, y) {
   const previousAuthor = authorOf.get(i);
   paint(x, y, colour); // optimistic; the stored event repaints it
   authorOf.set(i, author ?? "");
+  unverified.add(i);
   startCooldown(COOLDOWN_MS);
   try {
     await transport.send({
@@ -77,7 +78,8 @@ async function place(x, y) {
 
 handlers.place = (cell) => place(cell.x, cell.y);
 handlers.inspect = (cell, clientX, clientY) =>
-  showInspect(stage, cell, colourAt(cell.x, cell.y), authorOf.get(cell.y * SIZE + cell.x), clientX, clientY);
+  showInspect(stage, cell, colourAt(cell.x, cell.y), authorOf.get(cell.y * SIZE + cell.x), clientX, clientY,
+    !unverified.has(cell.y * SIZE + cell.x));
 handlers.dismiss = hideInspect;
 handlers.pick = maybePick;
 onHistory(async (cell) => {

@@ -14,6 +14,10 @@ ctx.fillRect(0, 0, SIZE, SIZE);
 const shownAt = new Float64Array(SIZE * SIZE);
 // Per pixel, the name of whoever placed the pixel shown ("" for none).
 export const authorOf = new Map();
+// Cells whose name came from a live event: the typed name only (guests never
+// receive sender identities), so not verified. Snapshot names carry the
+// sender's tag ("ada #3f9c", set by tenant:canvas_painter) and are verified.
+export const unverified = new Set();
 // Per pixel, the log offset + 1 of the pixel shown (0: none), from the
 // snapshot and each delivered event's `position`. A cell's pixels are all in
 // one partition (partition key = tile), so this orders them exactly.
@@ -59,6 +63,7 @@ export function applyEvent(ev, position) {
     shownAt[i] = at;
   }
   authorOf.set(i, px.author);
+  unverified.add(i);
   paint(px.x, px.y, px.color);
   for (const fn of listeners) { try { fn(px); } catch { /* a listener never blocks the canvas */ } }
 }
@@ -106,7 +111,7 @@ export async function loadSnapshot(transport) {
     if (b.length - at === cells * 2) {
       for (let i = 0; i < cells; i++) {
         const k = dv.getUint16(at + i * 2, true);
-        if (k > 0) authorOf.set(i, names[k - 1] ?? "");
+        if (k > 0) { authorOf.set(i, names[k - 1] ?? ""); unverified.delete(i); }
       }
     }
   }

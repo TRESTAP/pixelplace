@@ -39,22 +39,25 @@ variable "trestap_cli" {
   default     = "trestap"
 }
 
-variable "tile_mode" {
-  type        = string
-  description = "What keeps the tile objects current: \"processor\" (tenant:tile_snapshot; needs platform card 535c9aff) or \"flow\" (the interim paint flow). See tiles.tf."
-  default     = "flow"
-
-  validation {
-    condition     = contains(["processor", "flow"], var.tile_mode)
-    error_message = "tile_mode is \"processor\" or \"flow\"."
-  }
+# Rollout of the canvas snapshot (canvas.tf). The defaults are the steady state.
+variable "canvas_init" {
+  type        = bool
+  description = "Install tenant:canvas_init, which creates the snapshot object. Only while rolling out (canvas.tf)."
+  default     = false
 }
 
-variable "tile_subscribe" {
+variable "canvas_init_subscribe" {
   type        = bool
-  description = "Processor mode: whether tile_snapshot's subscription exists. false only for the first apply of processor mode (installation and grants before any delivery). Its max_batch is set by scripts/deploy.sh (TILE_MAX_BATCH, default 200)."
+  description = "canvas_init's subscription (from the start of the log); false for the apply that installs it, so its grants exist first."
   default     = true
 }
+
+variable "canvas_paint" {
+  type        = bool
+  description = "canvas_painter's subscription; false until the snapshot object exists and the painter's grants are in place."
+  default     = true
+}
+
 variable "ws_limits" {
   type        = map(number)
   description = "Send and connection limits of the websocket installation (docs/websocket-protocol.md). The defaults are for real visitors; scripts/loadtest.sh overrides them for a test."

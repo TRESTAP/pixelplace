@@ -23,7 +23,7 @@ export const CANVAS_ID = "faa42cd3-0631-5dc9-8c2c-56700a459553";
 // Snapshot first (get_objects + start from its positions). Off until the
 // platform serves get_objects (DataStream card); without it the page plays
 // live first and the whole history behind it.
-export const SNAPSHOT_START = false;
+export const SNAPSHOT_START = true;
 // Pixels with a subject: real players' (the first load test's bots had none).
 export const REAL_PIXELS = { all: [{ field: "subject", op: "exists" }] };
 
