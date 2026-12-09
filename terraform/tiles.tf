@@ -1,20 +1,71 @@
-# The canvas state as 100 tile objects (`tenant:pixel_tile`), kept current
-# by the flow `paint`:
+# The canvas state as 100 tile objects (`tenant:pixel_tile`). Pixel events
+# carry their tile's object ID as subject and the tile name as partition key,
+# so one tile's pixels apply one at a time and in order.
 #
-#   websocket -> tile_init (processor) -> tile_painter (transformer)
+# var.tile_mode picks what keeps the tiles current:
 #
-# Pixel events carry their tile's object ID as subject and the tile name as
-# partition key, so one tile's pixels are painted one at a time and in order.
-# tile_init sets `tile`, which creates the object on the tile's first pixel
-# (only a flow processor's `set` creates objects); tile_painter gets the tile
-# as stored plus the pixel and writes the whole `pixels` map with the pixel
-# set (a patch replaces a map field, it does not merge keys).
-#
-# Interim: platform card 535c9aff (a stand-alone processor that creates its
-# object, per-key map merges, `start: {objects}` on the WebSocket) replaces
-# this with one processor and lets the page load the tiles on connect.
+# - "processor" (platform card 535c9aff): one processor, tenant:tile_snapshot,
+#   per key; its patch sets `tile` and one key of `pixels` (map keys merge,
+#   the first `set` creates the tile). The WebSocket transport may read the
+#   tiles, so the page starts from them (`start: {objects}`).
+# - "flow" (interim, before the card): flow `paint`, websocket -> tile_init
+#   (processor, creates the tile) -> tile_painter (transformer, writes the
+#   whole `pixels` map, since patches then replaced map fields).
+
+locals {
+  processor_mode = var.tile_mode == "processor"
+  flow_mode      = var.tile_mode == "flow"
+}
+
+# --- processor mode ---------------------------------------------------------
+
+resource "trestap_extension" "tile_snapshot" {
+  count      = local.processor_mode ? 1 : 0
+  tenant     = var.tenant_id
+  listing    = local.manifests.tile_snapshot.name
+  version    = local.manifests.tile_snapshot.version
+  depends_on = [terraform_data.package["tile_snapshot"]]
+
+  subscription {
+    name        = "tile-snapshot"
+    kind        = "processor"
+    event_types = [trestap_schema.pixel_event_placed.name]
+    # From the start: on fresh (wiped) tiles this rebuilds them from every
+    # real pixel in the log.
+    start = "earliest"
+    # Batching (max_batch, card 535c9aff): the provider's subscription policy
+    # has no max_batch yet; set once DataStream confirms how.
+  }
+}
+
+resource "trestap_grant" "tile_snapshot_reads_pixel" {
+  count     = local.processor_mode ? 1 : 0
+  extension = trestap_extension.tile_snapshot[0].id
+  access    = "read"
+  schema    = trestap_schema.pixel_event_placed.name
+  fields    = ["x", "y", "color", "author"]
+}
+
+resource "trestap_grant" "tile_snapshot_writes_tile" {
+  count     = local.processor_mode ? 1 : 0
+  extension = trestap_extension.tile_snapshot[0].id
+  access    = "write"
+  schema    = trestap_schema.pixel_tile.name
+  fields    = ["tile", "pixels"]
+}
+
+# The page's guests read the tiles: `start: {objects}` hands them out first.
+resource "trestap_grant" "websocket_read_tile" {
+  count     = local.processor_mode ? 1 : 0
+  extension = trestap_extension.websocket.id
+  access    = "read"
+  schema    = trestap_schema.pixel_tile.name
+}
+
+# --- flow mode (interim) ----------------------------------------------------
 
 resource "trestap_extension" "tile_init" {
+  count      = local.flow_mode ? 1 : 0
   tenant     = var.tenant_id
   listing    = local.manifests.tile_init.name
   version    = local.manifests.tile_init.version
@@ -22,50 +73,55 @@ resource "trestap_extension" "tile_init" {
 }
 
 resource "trestap_extension" "tile_painter" {
+  count      = local.flow_mode ? 1 : 0
   tenant     = var.tenant_id
   listing    = local.manifests.tile_painter.name
   version    = local.manifests.tile_painter.version
   depends_on = [terraform_data.package["tile_painter"]]
 }
 
-# tile_init: where the pixel is, and the tile's name.
 resource "trestap_grant" "tile_init_reads_pixel" {
-  extension = trestap_extension.tile_init.id
+  count     = local.flow_mode ? 1 : 0
+  extension = trestap_extension.tile_init[0].id
   access    = "read"
   schema    = trestap_schema.pixel_event_placed.name
   fields    = ["x", "y"]
 }
 
 resource "trestap_grant" "tile_init_writes_tile" {
-  extension = trestap_extension.tile_init.id
+  count     = local.flow_mode ? 1 : 0
+  extension = trestap_extension.tile_init[0].id
   access    = "write"
   schema    = trestap_schema.pixel_tile.name
   fields    = ["tile"]
 }
 
-# tile_painter: the pixel, the tile in hand, and its pixels.
 resource "trestap_grant" "tile_painter_reads_pixel" {
-  extension = trestap_extension.tile_painter.id
+  count     = local.flow_mode ? 1 : 0
+  extension = trestap_extension.tile_painter[0].id
   access    = "read"
   schema    = trestap_schema.pixel_event_placed.name
   fields    = ["x", "y", "color"]
 }
 
 resource "trestap_grant" "tile_painter_reads_tile" {
-  extension = trestap_extension.tile_painter.id
+  count     = local.flow_mode ? 1 : 0
+  extension = trestap_extension.tile_painter[0].id
   access    = "read"
   schema    = trestap_schema.pixel_tile.name
   fields    = ["tile", "pixels"]
 }
 
 resource "trestap_grant" "tile_painter_writes_pixels" {
-  extension = trestap_extension.tile_painter.id
+  count     = local.flow_mode ? 1 : 0
+  extension = trestap_extension.tile_painter[0].id
   access    = "write"
   schema    = trestap_schema.pixel_tile.name
   fields    = ["pixels"]
 }
 
 resource "trestap_flow" "paint" {
+  count       = local.flow_mode ? 1 : 0
   tenant      = var.tenant_id
   name        = "paint"
   description = "Pixel Place: keeps the tile objects current"
@@ -79,13 +135,13 @@ resource "trestap_flow" "paint" {
   node {
     id           = "init"
     role         = "processor"
-    installation = trestap_extension.tile_init.installation_id
+    installation = trestap_extension.tile_init[0].installation_id
   }
 
   node {
     id           = "painter"
     role         = "transformer"
-    installation = trestap_extension.tile_painter.installation_id
+    installation = trestap_extension.tile_painter[0].installation_id
     object_type  = trestap_schema.pixel_tile.name
   }
 
@@ -109,4 +165,37 @@ resource "trestap_flow" "paint" {
     trestap_grant.tile_painter_reads_tile,
     trestap_grant.tile_painter_writes_pixels,
   ]
+}
+
+moved {
+  from = trestap_extension.tile_init
+  to   = trestap_extension.tile_init[0]
+}
+moved {
+  from = trestap_extension.tile_painter
+  to   = trestap_extension.tile_painter[0]
+}
+moved {
+  from = trestap_grant.tile_init_reads_pixel
+  to   = trestap_grant.tile_init_reads_pixel[0]
+}
+moved {
+  from = trestap_grant.tile_init_writes_tile
+  to   = trestap_grant.tile_init_writes_tile[0]
+}
+moved {
+  from = trestap_grant.tile_painter_reads_pixel
+  to   = trestap_grant.tile_painter_reads_pixel[0]
+}
+moved {
+  from = trestap_grant.tile_painter_reads_tile
+  to   = trestap_grant.tile_painter_reads_tile[0]
+}
+moved {
+  from = trestap_grant.tile_painter_writes_pixels
+  to   = trestap_grant.tile_painter_writes_pixels[0]
+}
+moved {
+  from = trestap_flow.paint
+  to   = trestap_flow.paint[0]
 }

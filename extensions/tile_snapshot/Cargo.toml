@@ -1,0 +1,23 @@
+[package]
+name = "pixelplace-tile-snapshot"
+description = "Pixel Place: `tenant:tile_snapshot`, writes each pixel into its tile object."
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+pixelplace-common = { path = "../pixel_common" }
+serde_json = "1"
+# The Trestap SDK from a checkout of the Trestap source next to this repo.
+trestap = { path = "../../../data-stream/crates/trestap", default-features = false, features = ["guest"] }
+
+[package.metadata.trestap]
+schemas = ["../../schemas"]
+
+[workspace]
+
+[profile.release]
+opt-level = "s"

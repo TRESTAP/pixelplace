@@ -17,26 +17,43 @@ variable "site_name" {
 
 variable "retention_days" {
   type        = number
-  description = "Days to keep placed pixels. null keeps them forever, so the whole canvas replays."
+  description = "Days to keep placed pixels. null (the default) keeps them forever: pixels never expire."
   default     = null
 }
 
 variable "signing_key" {
   type        = string
-  description = "Path of the Ed25519 key tenant:pixel_auth is signed with (`trestap extension keygen`). Every version must be signed with the same key."
+  description = "Path of the Ed25519 key the tenant-private extensions are signed with (`trestap extension keygen`). Every version must be signed with the same key."
   default     = ""
 }
 
 variable "artifacts" {
   type        = map(string)
-  description = "Prebuilt WASM components by extension directory (pixel_auth, tile_init, tile_painter; cargo build --release --target wasm32-wasip2). One left out is built by `trestap extension publish`."
+  description = "Prebuilt WASM components by extension directory (pixel_auth, tile_init, tile_painter, tile_snapshot; cargo build --release --target wasm32-wasip2). One left out is built by `trestap extension publish`."
   default     = {}
 }
 
 variable "trestap_cli" {
   type        = string
-  description = "The trestap CLI used to publish the extension."
+  description = "The trestap CLI used to publish the extensions."
   default     = "trestap"
+}
+
+variable "tile_mode" {
+  type        = string
+  description = "What keeps the tile objects current: \"processor\" (tenant:tile_snapshot; needs platform card 535c9aff) or \"flow\" (the interim paint flow). See tiles.tf."
+  default     = "flow"
+
+  validation {
+    condition     = contains(["processor", "flow"], var.tile_mode)
+    error_message = "tile_mode is \"processor\" or \"flow\"."
+  }
+}
+
+variable "tile_max_batch" {
+  type        = number
+  description = "Pixels per batch of the tile_snapshot subscription (processor mode): one transaction stores a batch's patches."
+  default     = 200
 }
 
 variable "ws_limits" {

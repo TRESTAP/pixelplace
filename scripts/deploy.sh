@@ -30,7 +30,7 @@ export TF_VAR_trestap_cli="$(command -v trestap)"
 
 # The extensions' components (the auth crate's library is pixelplace_auth).
 ARTS=()
-for ext in pixel_auth tile_init tile_painter; do
+for ext in pixel_auth tile_init tile_painter tile_snapshot; do
   (cd "$ROOT/extensions/$ext" && cargo build --release --target wasm32-wasip2)
   lib="pixelplace_${ext#pixel_}"
   ARTS+=("\"$ext\" = \"$ROOT/extensions/$ext/target/wasm32-wasip2/release/$lib.wasm\"")

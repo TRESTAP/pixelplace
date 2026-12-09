@@ -7,7 +7,7 @@
 locals {
   extension_root = abspath("${path.module}/../extensions")
   # The tenant-private extensions, by directory under extensions/.
-  extensions = toset(["pixel_auth", "tile_init", "tile_painter"])
+  extensions = toset(["pixel_auth", "tile_init", "tile_painter", "tile_snapshot"])
   # name and version of each manifest: an installation follows a new version.
   manifests = {
     for k in local.extensions : k => {
