@@ -54,9 +54,9 @@ resource "trestap_grant" "tile_snapshot_writes_tile" {
   fields    = ["tile", "pixels"]
 }
 
-# The page's guests read the tiles: `start: {objects}` hands them out first.
+# The page's guests read the tiles: `start: {objects}` hands them out first
+# (card 535c9aff). Independent of tile_mode.
 resource "trestap_grant" "websocket_read_tile" {
-  count     = local.processor_mode ? 1 : 0
   extension = trestap_extension.websocket.id
   access    = "read"
   schema    = trestap_schema.pixel_tile.name
