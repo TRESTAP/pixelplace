@@ -66,8 +66,11 @@ variable "ws_limits" {
     send_burst                     = 3
     installation_send_rate_per_sec = 100 # pixels + one presence heartbeat per open page a minute
     installation_send_burst        = 200
-    max_connections_per_address    = 4
-    max_connections                = 1000
+    # Effectively a cap for the whole installation while trestapd sees every
+    # visitor as the load balancer's address (no trusted proxies; 2026-12-09:
+    # 4 here locked out all new visitors). max_connections is the real cap.
+    max_connections_per_address = 10000
+    max_connections             = 1000
   }
 }
 
