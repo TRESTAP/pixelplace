@@ -100,8 +100,10 @@ export class Transport {
   }
 
   // Returns the subscription ID (to unsubscribe).
-  async subscribe(eventTypes, start, handler, onObjects, filter) {
-    this.fallback = handler;
+  // `fallback`: also handle events of a subscription whose ID is not known
+  // yet (the canvas stream); false for short side subscriptions (history).
+  async subscribe(eventTypes, start, handler, onObjects, filter, { fallback = true } = {}) {
+    if (fallback) this.fallback = handler;
     const body = { type: "subscribe", event_types: eventTypes, start };
     if (filter !== undefined) body.filter = filter;
     const r = await this.request(body, onObjects);

@@ -78,11 +78,30 @@ const inspect = $("inspect");
 const inspectSwatch = $("inspect-swatch");
 const inspectWho = $("inspect-who");
 const inspectWhere = $("inspect-where");
-export const hideInspect = () => { inspect.hidden = true; };
+const historyButton = $("inspect-history");
+export const historyList = $("history");
+let anchor = null; // { stage, cell, clientX, clientY } of the open inspector
+export const inspectedCell = () => anchor?.cell ?? null;
+export const hideInspect = () => { inspect.hidden = true; anchor = null; };
 window.addEventListener("keydown", (e) => { if (e.key === "Escape") hideInspect(); });
+// The inspector is clickable: its pointer input never reaches the canvas.
+for (const type of ["pointerdown", "pointerup", "contextmenu", "wheel"]) {
+  inspect.addEventListener(type, (e) => e.stopPropagation());
+}
+
+// Next to the pointer, kept inside the stage.
+function placeInspect() {
+  if (anchor === null) return;
+  const r0 = anchor.stage.getBoundingClientRect();
+  const w = inspect.offsetWidth, h = inspect.offsetHeight;
+  const left = Math.min(anchor.clientX - r0.left + 14, r0.width - w - 8);
+  const top = Math.min(anchor.clientY - r0.top + 14, r0.height - h - 8);
+  inspect.style.setProperty("transform", `translate(${Math.max(8, left)}px, ${Math.max(8, top)}px)`);
+}
 
 // Show who placed the pixel at `cell` (rgb: its colour) next to the pointer.
 export function showInspect(stage, cell, rgb, who, clientX, clientY) {
+  anchor = { stage, cell, clientX, clientY };
   inspectSwatch.style.setProperty("background", `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`);
   if (who === undefined) {
     inspectWho.textContent = "Nobody has painted here";
@@ -95,11 +114,30 @@ export function showInspect(stage, cell, rgb, who, clientX, clientY) {
     delete inspectWho.dataset.empty;
   }
   inspectWhere.textContent = `${cell.x}, ${cell.y}`;
+  historyList.hidden = true;
+  historyList.replaceChildren();
+  historyButton.disabled = false;
+  historyButton.textContent = "History";
   inspect.hidden = false;
-  // Next to the pointer, kept inside the stage.
-  const r0 = stage.getBoundingClientRect();
-  const w = inspect.offsetWidth, h = inspect.offsetHeight;
-  const left = Math.min(clientX - r0.left + 14, r0.width - w - 8);
-  const top = Math.min(clientY - r0.top + 14, r0.height - h - 8);
-  inspect.style.setProperty("transform", `translate(${Math.max(8, left)}px, ${Math.max(8, top)}px)`);
+  placeInspect();
+}
+
+// The History button: `load(cell)` fetches and renders the rows into historyList.
+export function onHistory(load) {
+  historyButton.addEventListener("click", async () => {
+    const cell = inspectedCell();
+    if (cell === null) return;
+    historyButton.disabled = true;
+    historyButton.textContent = "Loading…";
+    try {
+      await load(cell);
+      if (inspectedCell() !== cell) return; // closed or moved on meanwhile
+      historyList.hidden = false;
+      historyButton.textContent = "History";
+      placeInspect();
+    } catch (err) {
+      historyButton.disabled = false;
+      historyButton.textContent = `Retry (${err?.code ?? "error"})`;
+    }
+  });
 }

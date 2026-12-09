@@ -72,25 +72,23 @@ body.picking .stage { cursor: copy; }
   transform-origin: 0 0;
 }
 
-/* Right-click inspector: who placed the pixel. */
+/* Inspector (right-click / long-press): who placed the pixel, and its history. */
 .inspect {
   position: absolute;
   left: 0;
   top: 0;
   z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: .5rem;
-  max-width: 18rem;
+  width: max-content;
+  max-width: min(20rem, calc(100% - 16px));
   padding: .4rem .6rem;
   border: 1px solid #333844;
   border-radius: 6px;
   background: #0f1115f0;
   box-shadow: 0 6px 20px #0009;
-  pointer-events: none;
-  white-space: nowrap;
+  cursor: default;
 }
 .inspect[hidden] { display: none; }
+.inspect-head { display: flex; align-items: center; gap: .5rem; white-space: nowrap; }
 .inspect-swatch {
   flex: none;
   width: 18px;
@@ -98,10 +96,25 @@ body.picking .stage { cursor: copy; }
   border: 1px solid #0008;
   border-radius: 3px;
 }
-.inspect-text { display: flex; flex-direction: column; min-width: 0; }
+.inspect-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .inspect-who { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .inspect-who[data-empty] { font-weight: 400; color: var(--muted); font-style: italic; }
 .inspect-where { color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
+.tool.tool-small { padding: .15rem .5rem; font-size: .8rem; }
+.history {
+  list-style: none;
+  margin: .4rem 0 0;
+  padding: .35rem 0 0;
+  border-top: 1px solid #2a2e37;
+  max-height: 14rem;
+  overflow-y: auto;
+}
+.history li { display: flex; align-items: center; gap: .45rem; padding: .15rem 0; font-size: .85rem; }
+.history-swatch { flex: none; width: 12px; height: 12px; border: 1px solid #0008; border-radius: 2px; }
+.history-who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-who[data-empty] { color: var(--muted); font-style: italic; }
+.history-when { color: var(--muted); font-size: .75rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.history-empty { color: var(--muted); font-style: italic; }
 
 .tools {
   display: flex;

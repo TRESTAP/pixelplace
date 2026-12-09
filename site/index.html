@@ -17,9 +17,13 @@
   <main class="stage" id="stage">
     <canvas id="board" class="board" width="512" height="512" aria-label="Shared pixel canvas"></canvas>
     <div class="cursor" id="cursor" hidden></div>
-    <div class="inspect" id="inspect" role="tooltip" hidden>
-      <span class="inspect-swatch" id="inspect-swatch"></span>
-      <span class="inspect-text"><span class="inspect-who" id="inspect-who"></span><span class="inspect-where" id="inspect-where"></span></span>
+    <div class="inspect" id="inspect" role="dialog" aria-label="Pixel" hidden>
+      <div class="inspect-head">
+        <span class="inspect-swatch" id="inspect-swatch"></span>
+        <span class="inspect-text"><span class="inspect-who" id="inspect-who"></span><span class="inspect-where" id="inspect-where"></span></span>
+        <button type="button" class="tool tool-small" id="inspect-history">History</button>
+      </div>
+      <ol class="history" id="history" hidden></ol>
     </div>
   </main>
 

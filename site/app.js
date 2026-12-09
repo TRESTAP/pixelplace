@@ -18,10 +18,11 @@ import { ctx, paint, authorOf, applyEvent, loadSnapshot, colourAt } from "./js/c
 import { stage, fit, handlers } from "./js/view.js";
 import {
   setStatus, currentName, startCooldown, clearCooldown, coolingDown, hideInspect, showInspect,
-  color,
+  color, onHistory, historyList,
 } from "./js/ui.js";
 import { initLinks } from "./js/links.js";
 import { initTools, maybePick } from "./js/tools.js";
+import { cellHistory, renderHistory } from "./js/history.js";
 
 // ---------- identity ----------
 const TOKEN_KEY = "pixelplace.token";
@@ -77,6 +78,10 @@ handlers.inspect = (cell, clientX, clientY) =>
   showInspect(stage, cell, colourAt(cell.x, cell.y), authorOf.get(cell.y * SIZE + cell.x), clientX, clientY);
 handlers.dismiss = hideInspect;
 handlers.pick = maybePick;
+onHistory(async (cell) => {
+  if (transport === null || !live) throw Object.assign(new Error("offline"), { code: "offline" });
+  renderHistory(historyList, await cellHistory(transport, cell.x, cell.y));
+});
 
 // ---------- loading the canvas ----------
 async function subscribeCanvas() {
