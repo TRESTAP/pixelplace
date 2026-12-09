@@ -67,8 +67,11 @@
     save(TOKEN_KEY, fresh);
     return fresh;
   }
+  // `bot-` names are the load test's (hidden, and being deleted): a player
+  // may not take one.
+  const BOT_NAME = /^bot-/i;
   function cleanName(s) {
-    const t = String(s).replace(/\p{Cc}/gu, " ").replace(/\s+/g, " ").trim();
+    const t = String(s).replace(/\p{Cc}/gu, " ").replace(/\s+/g, " ").trim().replace(BOT_NAME, "");
     return Array.from(t).slice(0, 32).join("");
   }
   nameInput.value = cleanName(load(NAME_KEY) ?? "") ||
@@ -100,6 +103,7 @@
     const x = Number(p.x), y = Number(p.y);
     if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= SIZE || y >= SIZE) return;
     if (typeof p.color !== "string" || !HEX_COLOR.test(p.color)) return;
+    if (typeof p.author === "string" && BOT_NAME.test(p.author)) return; // load-test bot
     const at = Date.parse(ev.occurred_at) || 0;
     const i = y * SIZE + x;
     if (at < shownAt[i]) return;
