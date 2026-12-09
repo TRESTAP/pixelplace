@@ -49,6 +49,7 @@ body {
 }
 .stage.dragging { cursor: grabbing; }
 
+body.picking .stage { cursor: copy; }
 .board {
   position: absolute;
   left: 0;

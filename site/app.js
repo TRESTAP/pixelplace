@@ -21,6 +21,7 @@ import {
   color,
 } from "./js/ui.js";
 import { initLinks } from "./js/links.js";
+import { initTools, maybePick } from "./js/tools.js";
 
 // ---------- identity ----------
 const TOKEN_KEY = "pixelplace.token";
@@ -75,6 +76,7 @@ handlers.place = (cell) => place(cell.x, cell.y);
 handlers.inspect = (cell, clientX, clientY) =>
   showInspect(stage, cell, colourAt(cell.x, cell.y), authorOf.get(cell.y * SIZE + cell.x), clientX, clientY);
 handlers.dismiss = hideInspect;
+handlers.pick = maybePick;
 
 // ---------- loading the canvas ----------
 async function subscribeCanvas() {
@@ -102,6 +104,7 @@ async function subscribeCanvas() {
 async function boot() {
   fit();
   initLinks(); // a #x,y,zoom link overrides the fitted view
+  initTools();
   let site, cfg;
   try {
     [site, cfg] = await Promise.all([

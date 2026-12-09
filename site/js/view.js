@@ -11,6 +11,8 @@ export const view = { scale: 4, x: 0, y: 0 };
 export const handlers = {
   place: (_cell) => {},
   inspect: (_cell, _clientX, _clientY) => {},
+  // Eyedropper: true when the click picked a colour instead (alt: Alt held).
+  pick: (_cell, _alt) => false,
   dismiss: () => {},
   changed: () => {},
 };
@@ -85,7 +87,9 @@ export function zoomAt(clientX, clientY, next) {
 }
 
 // A click: below PLACE_SCALE it zooms in, else it places.
-export function clickAt(clientX, clientY) {
+export function clickAt(clientX, clientY, alt = false) {
+  const picked = cellAt(clientX, clientY);
+  if (picked !== null && handlers.pick(picked, alt)) return;
   if (view.scale < PLACE_SCALE) {
     zoomAt(clientX, clientY, CLICK_ZOOM);
     return;
@@ -105,7 +109,7 @@ stage.addEventListener("pointerdown", (e) => {
   if (e.button !== 2) handlers.dismiss();
   if (e.button !== 0) return;
   stage.setPointerCapture(e.pointerId);
-  drag = { sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y, moved: false };
+  drag = { sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y, moved: false, alt: e.altKey };
 });
 stage.addEventListener("pointermove", (e) => {
   if (drag !== null) {
@@ -126,7 +130,7 @@ stage.addEventListener("pointerup", () => {
   const d = drag;
   drag = null;
   stage.classList.remove("dragging");
-  if (d !== null && !d.moved) clickAt(d.sx, d.sy);
+  if (d !== null && !d.moved) clickAt(d.sx, d.sy, d.alt);
 });
 stage.addEventListener("pointerleave", () => { if (drag === null) showCursor(null); });
 stage.addEventListener("contextmenu", (e) => {

@@ -30,12 +30,14 @@
       <span class="cooldown" id="cooldown"></span>
       <label class="name">Name
         <input id="name" type="text" maxlength="32" autocomplete="nickname" spellcheck="false">
+      </label>
     </div>
     <div class="actions" id="actions">
+      <button type="button" class="tool" id="eyedropper" aria-pressed="false" title="Pick a colour from the canvas (or Alt-click)">💧 Pick colour</button>
+      <button type="button" class="tool" id="download" title="Download the canvas as a PNG (4×)">Download PNG</button>
       <button type="button" class="tool" id="copy-link" title="Copy a link to this view">Copy link</button>
     </div>
-    </div>
-    <p class="hint">Click to zoom in, then click to place · right-click a pixel to see who placed it · drag to pan · scroll to zoom · pixels are public</p>
+    <p class="hint">Click to zoom in, then click to place · right-click a pixel to see who placed it · Alt-click picks its colour · drag to pan · scroll to zoom · pixels are public</p>
   </footer>
   <noscript><p class="noscript">Pixel Place needs JavaScript.</p></noscript>
 </body>
